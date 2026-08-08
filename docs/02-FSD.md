@@ -13,7 +13,7 @@
 | RBAC | 全部受保护 API | HTTP 入口 | Casbin 按角色、租户域、资源和动作进行粗粒度拒绝；不负责 SQL 数据范围或字段掩码。 |
 | ABAC 行级 | `vehicle`、`pre_owned_vehicle`、`auction`、`organization`、`role`、`organization_user_membership` | MyBatis-Plus `DataPermissionHandler` 或 MyBatis Interceptor + JSqlParser | 由当前用户组织属性和租户策略追加 SQL 条件；不维护 API 与表的映射。 |
 | ABAC 列级 | 同上 | Jackson JSON 序列化 | 按租户独立敏感列标记及网络/时间条件，对不满足条件的字段抹除或掩码。 |
-| ReBAC | 仅 `sales_lead` | Lead 服务关系判断 | 基于“负责人”“线索管理者”等关系判断读取、跟进、联系人明文，不参与其它资源。 |
+| ReBAC | 不使用 | - | Lead 使用 RBAC 加 `owner_user_id`/`organization_id` 归属校验。 |
 
 固定调用链：`HTTP 请求 → RBAC API 入口拦截 → ABAC SQL 行过滤 → ABAC JSON 列级脱敏 → 响应`。RBAC 与 ABAC 分离：RBAC 通过业务建模器的“API—行为”映射识别入口动作；ABAC 根据 SQL 实际访问的表/资源执行，二者没有 API 到数据库表的维护映射。
 
@@ -31,11 +31,11 @@
 {
   "rowScopeModes": ["OWN_ORGANIZATION", "TENANT", "ORGANIZATION_AND_DESCENDANTS", "SELF"],
   "columnConditionAttributes": ["environment.network", "environment.time"],
-  "rebacRelationCodes": ["LEAD_ASSIGNEE", "LEAD_MANAGER"]
+  "columnConditionAttributes": ["environment.network", "environment.time", "environment.device", "environment.browser"]
 }
 ```
 
-四种行级范围分别表示：本人所属组织资源、租户内全部资源、本层及全部下级组织资源、本人拥有资源。列级条件首期只有网络环境与时间段。ReBAC 关系类型仅可用于 Lead；关系事实仍由 Lead/组织服务维护，权限中心只维护可推导关系类型和解释。
+四种行级范围分别表示：本组织、租户内全部资源、本组织及下级组织、用户级。用户级必须配置实体中用于与当前用户 ID 比较的字段。列级条件支持网络环境、时间段、设备类型和浏览器。
 
 ### 租户 ABAC 策略
 
@@ -126,14 +126,14 @@ enforce(subject, tenant, organization, resourceType, resourceId, action, context
 - ABAC 条件首期只支持预置字段和运算符：请求时间窗、拍卖状态、账号状态、用户/IP/拍卖限流状态、VPN/IP 区域和字段敏感级别；不支持自定义脚本，防止策略越权和运行时不确定性。
 - “权限预览”输入目标用户、组织和资源，返回允许/拒绝、匹配的角色/关系/属性条件和脱敏字段；预览为只读模拟，不产生审计数据变更。
 - “关系图”显示组织树、成员归属、角色授予、二手车报告共享和拍卖卖方归属。默认只显示当前管理员有权查看的节点；跨租户边一律禁止创建和展示。
-- Neo4j 为关系投影和推导服务，不参与竞价热路径，也不是线上 Casbin 授权的唯一事实来源；其同步延迟不得延迟权限撤销。
+- 不使用 Neo4j 或关系元组授权；组织树和用户归属以关系型数据库为唯一事实来源。
 
 ### 3.4 业务建模器与目录发布
 
 - 业务建模器的草稿、校验、编辑和发布能力仅 `PLATFORM_SUPER_ADMIN` 可访问。已发布目录可由既有权限配置页以只读方式查询，作为角色策略表单的选项来源。它配置资源目录而非业务数据模型：资源必须映射到既有服务、实体和字段，不能通过该功能创建表、字段、接口或前端页面。
 - 资源目录由实体、动作、字段、属性、关系、API 映射和前端功能映射组成；配置统一保存在权限中心。目录草稿可多次编辑，发布时整体校验并生成单一 `catalog_version`，避免动作已发布而字段/映射未发布的半成品状态。
 - 平台超级管理员可在目录草稿中手动选择已登记的业务服务数据源，直接扫描其数据库元数据。扫描仅查询 `information_schema` 的表、列、主键、外键与索引，生成实体/字段候选和目录差异；不读取业务表记录、不执行 DDL、不自动发布或删除模型对象。
-- 扫描结果必须由超级管理员在“权限目录管理”页面确认后，选择性应用到草稿。扫描可自动识别 `id`、`tenant_id`、`organization_id`、`status`、`version` 等候选字段；动作、敏感等级、脱敏策略、ABAC 属性语义、ReBAC 关系语义和 API/前端映射均须人工配置。
+- 扫描结果必须由平台超级管理员在“权限目录管理”页面确认后，选择性应用到草稿。扫描可自动识别 `id`、`tenant_id`、`organization_id`、`owner_user_id`、`status`、`version` 等候选字段；动作、敏感等级、脱敏策略、ABAC 属性语义和 API/前端映射均须人工配置。
 - 角色策略编辑器、属性条件表单和关系路径选择器只调用已发布目录。保存策略时，权限中心再次校验 `permissionCode`、`scopeModes`、属性操作符/取值和关系路径均属于当前目录版本。
 - 发布后权限中心通过 RabbitMQ 发布 `permission.catalog.changed`（包含目录版本号）；网关、业务服务和前端权限摘要缓存按版本失效。目录变更不自动改变既有角色策略：若废弃对象仍被策略或映射引用，发布应拒绝并返回引用清单。
 

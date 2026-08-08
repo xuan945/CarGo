@@ -53,22 +53,20 @@
 | `organization_user_membership.joined_at` | datetime(3) | 加入组织时间 |
 | `organization_user_membership.inactivated_at` | datetime(3) | 最近停用时间；移除成员关系时保留在逻辑删除记录中 |
 
-唯一索引：`uk_org_user(organization_id,user_id)`（仅未删除记录）。成员关系移除使用逻辑删除，并同步删除其有效 `organization_membership_role` 和 `relation_tuple`；成员关系停用不删除记录。
+唯一索引：`uk_org_user(organization_id,user_id)`（仅未删除记录）。成员关系移除使用逻辑删除；成员关系停用不删除记录。
 
-### `role`、`organization_membership_role`、`casbin_rule` 与 `relation_tuple`
+### `role`、`organization_membership_role`、`casbin_rule`
 
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
 | `role` | `tenant_id,code,name,description,scope_type,is_builtin,status` | 内置或租户自定义角色；`is_builtin=1` 的角色不可修改代码或删除 |
 | `organization_membership_role` | `organization_membership_id,role_id,organization_id` | 用户成员关系的域内角色；成员关系移除或角色删除前必须解除绑定 |
 | `casbin_rule` | `ptype,v0,v1,v2,v3,v4,v5` | Casbin 持久化策略表；仅权限中心写入 |
-| `relation_tuple` | `subject_type,subject_id,relation,object_type,object_id,expires_at` | ReBAC 关系：成员、管理、归属、二手车报告共享、拍卖卖方归属 |
+| `organization_user_membership` | `organization_id,user_id,status` | 用户与组织挂载关系，作为 ABAC 组织范围判定事实 |
 
 `permission_change_log`：记录可视化权限配置的变更单，字段包括 `change_no`、`operator_user_id`、`scope_type/id`、`before_json`、`after_json`、`affected_subject_count`、`status` 和 `applied_at`。策略实际生效后关联对应审计日志和策略版本。
 
 `role` 约束：`code` 在租户范围唯一且创建后不可变，`status` 为 `ACTIVE/DISABLED`；删除仅允许 `is_builtin=0`、无有效 `organization_membership_role` 绑定的角色。角色实体变化和角色权限配置变化均写入 `permission_change_log`，并发布 `policy.changed`。
-
-`relation_tuple` 索引：`idx_subject(subject_type,subject_id,relation,expires_at)`、`idx_object(object_type,object_id,relation,expires_at)`；唯一键含主体、关系、客体与条件。
 
 `platform_audit_log` 是统一审计检索表，`event_id` 全局唯一用于 RabbitMQ 至少一次投递下的消费幂等。Auth、Organization、Vehicle、Lead 和 Auction 在业务审计事务内写各自 Outbox，提交后统一发布 `audit.created`；事件只携带租户、操作者、服务、动作、资源、requestId 和结果，不传输密码、令牌、联系方式或业务前后快照。
 
@@ -91,7 +89,7 @@
 
 公共字段包含 `id`、`created_at/by`、`updated_at/by`、`version` 和 `deleted_at`。目录对象不得跨版本引用；策略、映射和目录对象均通过 `catalog_version` 可追溯。发布记录必须保留 `snapshot_json`，用于权限预览、审计和失败回滚。
 
-Neo4j 不增加业务主表：其节点和边由 `organization`、`organization_user_membership`、`organization_membership_role`、`relation_tuple`、`vehicle`、`pre_owned_vehicle` 与 `auction` 的 Outbox 事件投影生成。图谱只存 `external_id`、`tenant_id`、类型、状态和关系有效期；禁止复制个人联系方式、VIN、成本、检测明细、出价金额或完整审计内容。
+本项目当前不使用 Neo4j 或关系元组表；组织树和用户归属由关系型数据库维护。
 
 ## 3. 车辆、报告与线索
 
@@ -126,7 +124,7 @@ Neo4j 不增加业务主表：其节点和边由 `organization`、`organization_
 | 表/字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `sales_lead.vehicle_id` | bigint | 意向车辆 |
-| `sales_lead.tenant_id,organization_id,owner_user_id` | bigint | 租户、归属门店和责任人字段；归属字段用于 ABAC 基础隔离，实际访问再由 Lead ReBAC 判断 |
+| `sales_lead.tenant_id,organization_id,owner_user_id` | bigint | 租户、归属门店和责任人字段，用于 RBAC+ABAC 行级判定 |
 | `sales_lead.contact_name/mobile` | varchar | 加密存储，手机另有哈希 |
 | `sales_lead.assignee_user_id` | bigint | 分配销售 |
 | `sales_lead.status` | varchar(20) | `NEW/CONTACTED/APPOINTED/VISITED/WON/LOST` |
