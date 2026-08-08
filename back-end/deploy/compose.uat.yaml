@@ -1,0 +1,249 @@
+name: cargo
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./nginx/uat.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      cargo-auth-service:
+        condition: service_healthy
+      cargo-permission-service:
+        condition: service_healthy
+    networks: [edge, cargo-private]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1/healthz | grep -q ok"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  cargo-auth-service:
+    build:
+      context: ..
+      dockerfile: cargo-auth-service/Dockerfile
+    image: cargo/auth-service:uat
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8101
+      CARGO_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+      CARGO_DB_USERNAME: ${MYSQL_USER}
+      CARGO_DB_PASSWORD: ${MYSQL_PASSWORD}
+      CARGO_DB_INIT_MODE: always
+      CARGO_AUTH_JWT_SECRET: ${CARGO_AUTH_JWT_SECRET}
+      TZ: UTC
+    expose: ["8101"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [cargo-private]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8101/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 45s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1024M
+
+  cargo-permission-service:
+    build:
+      context: ..
+      dockerfile: cargo-permission-service/Dockerfile
+    image: cargo/permission-service:uat
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8103
+      CARGO_PERMISSION_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+      CARGO_DB_USERNAME: ${MYSQL_USER}
+      CARGO_DB_PASSWORD: ${MYSQL_PASSWORD}
+      CARGO_PERMISSION_DB_INIT_MODE: always
+      CARGO_REDIS_HOST: redis
+      CARGO_REDIS_PASSWORD: ${REDIS_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      CARGO_NEO4J_URI: bolt://neo4j:7687
+      CARGO_NEO4J_USERNAME: neo4j
+      CARGO_NEO4J_PASSWORD: ${NEO4J_AUTH}
+      CARGO_AUTH_JWT_SECRET: ${CARGO_AUTH_JWT_SECRET}
+      CARGO_PERMISSION_PLATFORM_SUPER_ADMIN_USER_IDS: ${CARGO_PERMISSION_PLATFORM_SUPER_ADMIN_USER_IDS:-1}
+      TZ: UTC
+    expose: ["8103"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+    networks: [cargo-private]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8103/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1536M
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      TZ: UTC
+    command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--default-time-zone=+00:00"]
+    ports:
+      - "3306:3306"
+    volumes:
+      - type: bind
+        source: ${CARGO_DATA_ROOT}/mysql
+        target: /var/lib/mysql
+    networks: [cargo-private, data-access]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 3G
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --appendfsync everysec --requirepass "$$REDIS_PASSWORD"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    ports:
+      - "6379:6379"
+    volumes:
+      - type: bind
+        source: ${CARGO_DATA_ROOT}/redis
+        target: /data
+    networks: [cargo-private, data-access]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      TZ: UTC
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - type: bind
+        source: ${CARGO_DATA_ROOT}/rabbitmq
+        target: /var/lib/rabbitmq
+    networks: [cargo-private, data-access]
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  neo4j:
+    image: neo4j:5-community
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_AUTH}
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512m
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - type: bind
+        source: ${CARGO_DATA_ROOT}/neo4j/data
+        target: /data
+      - type: bind
+        source: ${CARGO_DATA_ROOT}/neo4j/logs
+        target: /logs
+    networks: [cargo-private, data-access]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:7474 >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  minio:
+    image: minio/minio:latest
+    profiles: [storage]
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      TZ: UTC
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - type: bind
+        source: ${CARGO_DATA_ROOT}/minio
+        target: /data
+    networks: [cargo-private, data-access]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+networks:
+  edge:
+  cargo-private:
+    internal: true
+  data-access:

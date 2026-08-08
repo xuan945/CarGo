@@ -1,0 +1,421 @@
+package com.cargo.permission.service.impl;
+
+import com.cargo.common.exception.BusinessException;
+import com.cargo.permission.dto.AbacPackageDocument;
+import com.cargo.permission.dto.AbacResolveRequest;
+import com.cargo.permission.dto.AbacResolveResponse;
+import com.cargo.permission.dto.PermissionModelDocument;
+import com.cargo.permission.dto.RoleBindingRequest;
+import com.cargo.permission.dto.RoleBindingResponse;
+import com.cargo.permission.dto.CreatePlatformRoleRequest;
+import com.cargo.permission.dto.UpdatePlatformRoleRequest;
+import com.cargo.permission.dto.TenantSensitiveFieldDocument;
+import com.cargo.permission.entity.PermissionRole;
+import com.cargo.permission.repository.AbacPackageRepository;
+import com.cargo.permission.repository.PermissionConfigurationRepository;
+import com.cargo.permission.repository.PermissionRoleRepository;
+import com.cargo.permission.repository.SchemaScanRepository;
+import com.cargo.permission.repository.TenantSensitiveFieldRepository;
+import com.cargo.permission.repository.PermissionConfigurationRepository.PermissionPair;
+import com.cargo.permission.service.PermissionConfigurationService;
+import com.cargo.permission.casbin.CasbinPolicyReloader;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.time.LocalTime;
+import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 新版业务建模器与租户权限配置业务实现
+ *
+ * 平台模型直接写入规范化表，不再创建草稿、发布版本或回滚快照
+ */
+@Service
+public class PermissionConfigurationServiceImpl implements PermissionConfigurationService {
+    private static final Set<String> MASKS = Set.of("NONE", "PARTIAL_MASK", "FULL_MASK");
+    private static final Set<String> SCOPES = Set.of("OWN_ORGANIZATION", "ORGANIZATION_AND_DESCENDANTS", "TENANT", "USER");
+    private final PermissionConfigurationRepository repository;
+    private final AbacPackageRepository packageRepository;
+    private final ObjectMapper objectMapper;
+    private final CasbinPolicyReloader policyReloader;
+    private final PermissionRoleRepository roleRepository;
+    private final SchemaScanRepository schemaScanRepository;
+    private final TenantSensitiveFieldRepository sensitiveFieldRepository;
+
+    /** 创建新版权限配置服务 */
+    public PermissionConfigurationServiceImpl(PermissionConfigurationRepository repository,
+                                              AbacPackageRepository packageRepository,
+                                              ObjectMapper objectMapper,
+                                              CasbinPolicyReloader policyReloader,
+                                              PermissionRoleRepository roleRepository,
+                                              SchemaScanRepository schemaScanRepository,
+                                              TenantSensitiveFieldRepository sensitiveFieldRepository) {
+        this.repository = repository;
+        this.packageRepository = packageRepository;
+        this.objectMapper = objectMapper;
+        this.policyReloader = policyReloader;
+        this.roleRepository = roleRepository;
+        this.schemaScanRepository = schemaScanRepository;
+        this.sensitiveFieldRepository = sensitiveFieldRepository;
+    }
+
+    /** 读取平台规范化业务模型 */
+    @Override
+    public PermissionModelDocument getModel() {
+        List<PermissionConfigurationRepository.FieldRow> fields = repository.findFields();
+        Map<String, List<String>> actionCodesByResource = repository.findResourceActions().stream()
+                .collect(Collectors.groupingBy(
+                        PermissionConfigurationRepository.ResourceActionRow::resourceType,
+                        LinkedHashMap::new,
+                        Collectors.mapping(PermissionConfigurationRepository.ResourceActionRow::actionCode, Collectors.toList())
+                ));
+        List<PermissionModelDocument.Resource> resources = repository.findResources().stream()
+                .map(resource -> new PermissionModelDocument.Resource(
+                        resource.resourceType(), resource.name(), resource.ownerService(), resource.description(),
+                        resource.abacProtected(), resource.status(),
+                        actionCodesByResource.getOrDefault(resource.resourceType(), List.of())
+                ))
+                .toList();
+        List<PermissionModelDocument.Entity> entities = repository.findEntities().stream().map(entity ->
+                new PermissionModelDocument.Entity(entity.id(), entity.resourceType(), entity.ownerService(),
+                        entity.schemaName(), entity.tableName(), entity.primaryKeyField(), entity.tenantField(),
+                        entity.organizationField(), readList(entity.userFieldsJson()), entity.tenantVisible(), entity.status(),
+                        fields.stream().filter(field -> field.entityId() == entity.id()).map(field ->
+                                new PermissionModelDocument.Field(field.id(), field.fieldName(), field.dataType(),
+                                        field.columnComment(), field.primaryKey(), field.indexed(), field.sensitive(),
+                                        field.defaultMaskStrategy(), field.tenantVisible())).toList())).toList();
+        return new PermissionModelDocument(repository.findActions(), resources, entities);
+    }
+
+    /** 查询平台角色模板 */
+    @Override public List<PermissionRole> getPlatformRoles() { return roleRepository.findPlatformRoles(); }
+
+    /** 创建一个平台角色模板 */
+    @Override @Transactional
+    public PermissionRole createPlatformRole(CreatePlatformRoleRequest request) {
+        String code=request.code().trim().toUpperCase(Locale.ROOT);
+        if(roleRepository.countPlatformRoleByCode(code)>0) throw invalid("ROLE_CODE_EXISTS","平台角色模板编码已存在");
+        PermissionRole role=new PermissionRole(0L,null,code,request.name().trim(),request.description(),
+                "PLATFORM",true,"ACTIVE",0L);
+        roleRepository.createPlatformRole(role);
+        return role;
+    }
+
+    /** 编辑平台角色模板的显示信息和状态；编码不可变以确保策略引用稳定。 */
+    @Override @Transactional
+    public PermissionRole updatePlatformRole(long roleId, UpdatePlatformRoleRequest request) {
+        PermissionRole role = roleRepository.findPlatformRoleById(roleId)
+                .orElseThrow(() -> invalid("PLATFORM_ROLE_NOT_FOUND", "平台角色模板不存在"));
+        if (role.getVersion() != request.version()) throw invalid("VERSION_CONFLICT", "平台角色模板已被修改，请刷新后重试");
+        String status = normalizeStatus(request.status());
+        role.setName(request.name().trim());
+        role.setDescription(request.description());
+        role.setStatus(status);
+        if (roleRepository.updatePlatformRole(role, request.version()) != 1) {
+            throw invalid("VERSION_CONFLICT", "平台角色模板已被修改，请刷新后重试");
+        }
+        role.setVersion(role.getVersion() + 1);
+        return role;
+    }
+
+    /** 原子替换平台业务模型并校验所有交叉引用 */
+    @Override
+    @Transactional
+    public PermissionModelDocument replaceModel(PermissionModelDocument document) {
+        validateModel(document);
+        // 先将旧配置停用，再按稳定业务键回写，保留租户规则引用的实体和字段主键
+        repository.hideFields();
+        repository.disableEntities();
+        repository.disableResources();
+        repository.disableActions();
+        repository.deleteResourceActions();
+        document.actions().forEach(repository::insertAction);
+        document.resources().forEach(repository::insertResource);
+        for (PermissionModelDocument.Resource resource : document.resources()) {
+            String resourceType = normalizeResource(resource.resourceType());
+            for (String actionCode : safe(resource.actionCodes())) {
+                repository.insertResourceAction(resourceType, normalizeAction(actionCode));
+            }
+        }
+        // 模型是所有租户 RBAC 矩阵的唯一动作目录，移除已取消的历史授权
+        repository.deletePermissionsOutsideActiveModel();
+        for (PermissionModelDocument.Entity entity : document.entities()) {
+            PermissionConfigurationRepository.EntityWrite row = new PermissionConfigurationRepository.EntityWrite();
+            row.resourceType = normalizeResource(entity.resourceType()); row.ownerService = entity.ownerService().trim();
+            row.schemaName = entity.schemaName().trim(); row.tableName = entity.tableName().trim();
+            row.primaryKeyField = entity.primaryKeyField().trim(); row.tenantField = entity.tenantField().trim();
+            row.organizationField = blankToNull(entity.organizationField()); row.userFieldsJson = writeJson(entity.userFields());
+            row.tenantVisible = entity.tenantVisible(); row.status = normalizeStatus(entity.status());
+            repository.insertEntity(row);
+            for (PermissionModelDocument.Field field : safe(entity.fields())) {
+                repository.insertField(new PermissionConfigurationRepository.FieldWrite(row.id, field.fieldName().trim(),
+                        field.dataType().trim(), field.columnComment(), field.primaryKey(), field.indexed(),
+                        field.sensitive(), normalizeMask(field.defaultMaskStrategy()), field.tenantVisible()));
+            }
+        }
+        policyReloader.reloadAfterCommit();
+        return getModel();
+    }
+
+    /** 查询当前租户全部用户组织角色绑定 */
+    @Override public List<RoleBindingResponse> getBindings(long tenantId) { return repository.findRoleBindings(tenantId); }
+    @Override public List<com.cargo.permission.dto.CurrentUserRoleResponse> getCurrentUserRoles(long tenantId, long userId) { return repository.findCurrentUserRoles(tenantId, userId); }
+
+    /** 创建用户组织角色绑定 */
+    @Override @Transactional
+    public RoleBindingResponse createBinding(long tenantId, RoleBindingRequest request) {
+        PermissionConfigurationRepository.BindingWrite row = new PermissionConfigurationRepository.BindingWrite();
+        row.tenantId=tenantId; row.userId=request.userId(); row.organizationId=request.organizationId(); row.roleId=request.roleId();
+        if (repository.insertRoleBinding(row) != 1) throw invalid("ROLE_NOT_ASSIGNABLE", "角色不存在或不可分配");
+        policyReloader.reloadAfterCommit();
+        return new RoleBindingResponse(row.id, row.userId, row.organizationId, row.roleId, "ACTIVE");
+    }
+
+    /** 删除当前租户角色绑定 */
+    @Override public void deleteBinding(long tenantId, long bindingId) {
+        if (repository.deleteRoleBinding(tenantId, bindingId) != 1) throw invalid("BINDING_NOT_FOUND", "角色绑定不存在");
+        policyReloader.reloadAfterCommit();
+    }
+
+    /** 查询角色的资源动作权限矩阵 */
+    @Override public List<PermissionPair> getRolePermissions(long tenantId, long roleId) { return repository.findRolePermissions(tenantId, roleId); }
+
+    /** 原子覆盖角色的资源动作权限矩阵 */
+    @Override @Transactional
+    public void replaceRolePermissions(long tenantId, long roleId, List<PermissionPair> permissions) {
+        repository.deleteRolePermissions(tenantId, roleId);
+        for (PermissionPair permission : safe(permissions)) {
+            int inserted = repository.insertRolePermission(tenantId, roleId, normalizeResource(permission.resourceType()),
+                    normalizeAction(permission.actionCode()));
+            // 平台目录更新与租户页面保存并发时，已取消动作应自动视为未勾选
+            if (inserted == 0) {
+                continue;
+            }
+        }
+        policyReloader.reloadAfterCommit();
+    }
+
+    /** 查询租户 ABAC 权限包及全部规则 */
+    @Override public List<AbacPackageDocument> getPackages(long tenantId) {
+        return packageRepository.findPackages(tenantId).stream().map(row -> new AbacPackageDocument(row.id(), row.code(),
+                row.name(), row.description(), row.schemaSnapshotId(), row.status(), row.version(),
+                packageRepository.findRows(tenantId,row.id()).stream().map(rule -> new AbacPackageDocument.RowRule(rule.entityId(),rule.scopeType(),rule.userField())).toList(),
+                packageRepository.findColumns(tenantId,row.id()).stream().map(rule -> new AbacPackageDocument.ColumnRule(
+                        rule.entityId(),rule.trustedNetworkOnly(),readTimeRanges(rule.timeRangesJson()),
+                        rule.pcOnly(),rule.chromiumBrowserOnly())).toList(),
+                packageRepository.findBindings(tenantId,row.id()).stream().map(binding -> new AbacPackageDocument.Binding(binding.subjectType(),binding.subjectId())).toList())).toList();
+    }
+
+    /** 创建或更新一个完整 ABAC 权限包 */
+    @Override @Transactional
+    public AbacPackageDocument savePackage(long tenantId, AbacPackageDocument document) {
+        validatePackage(document);
+        if (schemaScanRepository.countBySnapshotId(document.schemaSnapshotId().trim()) == 0) {
+            throw invalid("SCHEMA_SNAPSHOT_NOT_FOUND", "ABAC 权限包必须引用已确认的平台结构快照");
+        }
+        validateBindingAvailability(tenantId, document.id(), document.bindings());
+        AbacPackageRepository.PackageWrite row = new AbacPackageRepository.PackageWrite();
+        row.id=document.id(); row.tenantId=tenantId; row.code=document.code().trim(); row.name=document.name().trim();
+        row.description=document.description(); row.schemaSnapshotId=document.schemaSnapshotId().trim(); row.status=normalizeStatus(document.status()); row.version=document.version();
+        if (row.id == null) packageRepository.insert(row); else if (packageRepository.update(row) != 1) throw invalid("VERSION_CONFLICT", "权限包已被修改");
+        long packageId=row.id;
+        packageRepository.deleteRows(tenantId,packageId); packageRepository.deleteColumns(tenantId,packageId); packageRepository.deleteBindings(tenantId,packageId);
+        for (AbacPackageDocument.RowRule rule : safe(document.rowRules())) packageRepository.insertRow(new AbacPackageRepository.RowWrite(tenantId,packageId,rule.entityId(),normalizeScope(rule.scopeType()),blankToNull(rule.userField())));
+        for (AbacPackageDocument.ColumnRule rule : safe(document.columnRules())) packageRepository.insertColumn(
+                new AbacPackageRepository.ColumnWrite(tenantId,packageId,rule.entityId(),rule.trustedNetworkOnly(),
+                        writeJson(rule.timeRanges()),rule.pcOnly(),rule.chromiumBrowserOnly()));
+        for (AbacPackageDocument.Binding binding : safe(document.bindings())) packageRepository.insertBinding(new AbacPackageRepository.BindingWrite(tenantId,packageId,normalizeSubject(binding.subjectType()),binding.subjectId()));
+        return getPackages(tenantId).stream().filter(item -> item.id().equals(packageId)).findFirst().orElseThrow();
+    }
+
+    /** 逻辑删除租户 ABAC 权限包并释放其绑定对象。 */
+    @Override
+    @Transactional
+    public void deletePackage(long tenantId, long packageId) {
+        if (packageRepository.delete(tenantId, packageId) != 1) {
+            throw invalid("PACKAGE_NOT_FOUND", "权限包不存在");
+        }
+        packageRepository.deleteBindings(tenantId, packageId);
+    }
+
+    /** 读取租户自己的最新敏感字段版本，首次读取则复制平台当前默认值到响应但不落库 */
+    @Override
+    public TenantSensitiveFieldDocument getSensitiveFields(long tenantId) {
+        var snapshot = sensitiveFieldRepository.findLatest(tenantId).orElse(null);
+        if (snapshot == null) {
+            return new TenantSensitiveFieldDocument(null, 0, "UNCONFIGURED", List.of());
+        }
+        Map<Long,String> masks = sensitiveFieldRepository.findFields(snapshot.id()).stream()
+                .collect(Collectors.toMap(TenantSensitiveFieldRepository.FieldRow::fieldId,
+                        TenantSensitiveFieldRepository.FieldRow::maskStrategy));
+        return buildSensitiveFields(masks, snapshot.sourceSnapshotId(), snapshot.id(), snapshot.snapshotVersion());
+    }
+
+    @Override
+    public TenantSensitiveFieldDocument getLatestPlatformSensitiveFields() {
+        String sourceSnapshotId = sensitiveFieldRepository.findLatestPlatformSnapshotId().orElse("UNVERSIONED");
+        PermissionModelDocument model = getModel();
+        List<TenantSensitiveFieldDocument.Entity> entities = model.entities().stream()
+                .filter(entity -> entity.tenantVisible() && "ACTIVE".equals(entity.status()))
+                .map(entity -> new TenantSensitiveFieldDocument.Entity(entity.id(), entity.resourceType(), entity.tableName(),
+                        entity.fields().stream().filter(PermissionModelDocument.Field::tenantVisible)
+                                .map(field -> new TenantSensitiveFieldDocument.Field(field.id(), field.fieldName(), field.defaultMaskStrategy())).toList()))
+                .toList();
+        return new TenantSensitiveFieldDocument(null, 0, sourceSnapshotId, entities);
+    }
+
+    private TenantSensitiveFieldDocument buildSensitiveFields(Map<Long,String> masks, String sourceSnapshotId,
+                                                               long snapshotId, int snapshotVersion) {
+        PermissionModelDocument model = getModel();
+        List<TenantSensitiveFieldDocument.Entity> entities = model.entities().stream()
+                .filter(entity -> entity.tenantVisible() && "ACTIVE".equals(entity.status()))
+                .map(entity -> new TenantSensitiveFieldDocument.Entity(entity.id(),entity.resourceType(),entity.tableName(),
+                        entity.fields().stream().filter(PermissionModelDocument.Field::tenantVisible)
+                                .map(field -> new TenantSensitiveFieldDocument.Field(field.id(),field.fieldName(),
+                                        masks.getOrDefault(field.id(),field.defaultMaskStrategy()))).toList()))
+                .toList();
+        return new TenantSensitiveFieldDocument(snapshotId, snapshotVersion, sourceSnapshotId, entities);
+    }
+
+    /** 保存租户敏感字段新版本，历史版本保持只读 */
+    @Override
+    @Transactional
+    public TenantSensitiveFieldDocument saveSensitiveFields(long tenantId,long userId,
+                                                              TenantSensitiveFieldDocument document) {
+        TenantSensitiveFieldRepository.SnapshotWrite snapshot = new TenantSensitiveFieldRepository.SnapshotWrite();
+        snapshot.tenantId=tenantId; snapshot.snapshotVersion=sensitiveFieldRepository.nextVersion(tenantId);
+        snapshot.sourceSnapshotId=document.sourceSnapshotId().trim(); snapshot.createdBy=userId;
+        sensitiveFieldRepository.insertSnapshot(snapshot);
+        Set<Long> submittedFields = new HashSet<>();
+        for (TenantSensitiveFieldDocument.Entity entity : safe(document.entities())) {
+            for (TenantSensitiveFieldDocument.Field field : safe(entity.fields())) {
+                if (!submittedFields.add(field.fieldId())
+                        || sensitiveFieldRepository.countVisibleField(entity.entityId(),field.fieldId()) != 1) {
+                    throw invalid("INVALID_SENSITIVE_FIELD","敏感字段不存在、不可配置或重复提交");
+                }
+                sensitiveFieldRepository.insertField(new TenantSensitiveFieldRepository.FieldWrite(
+                        snapshot.id,entity.entityId(),field.fieldId(),normalizeMask(field.maskStrategy())));
+            }
+        }
+        return getSensitiveFields(tenantId);
+    }
+
+    /** 按用户优先、最近组织其次的固定规则解析运行时 ABAC */
+    @Override public AbacResolveResponse resolve(AbacResolveRequest request) {
+        String resourceType=normalizeResource(request.resourceType());
+        // 资源停用或未启用 ABAC 时，保留配置但不施加行级或字段级控制
+        if(repository.countAbacEnabledResource(resourceType)==0) {
+            return new AbacResolveResponse(true,"ABAC_NOT_ENABLED",null,null,null,null,null,List.of(),List.of());
+        }
+        Long packageId=repository.findUserPackage(request.tenantId(),request.userId()).orElse(null);
+        if(packageId==null) for(Long organizationId : orderedOrganizations(request)) { packageId=repository.findOrganizationPackage(request.tenantId(),organizationId).orElse(null); if(packageId!=null) break; }
+        if(packageId==null) return new AbacResolveResponse(false,"ABAC_PACKAGE_NOT_FOUND",null,null,null,null,null,List.of(),List.of());
+        var row=repository.findResolvedRow(request.tenantId(),packageId,resourceType).orElse(null);
+        if(row==null) return new AbacResolveResponse(false,"ABAC_ROW_RULE_NOT_FOUND",packageId,null,null,null,null,List.of(),List.of());
+        List<Long> organizations;
+        if ("TENANT".equals(row.rowScope())) {
+            organizations=new ArrayList<>(safe(request.tenantOrganizationIds()));
+        } else if ("ORGANIZATION_AND_DESCENDANTS".equals(row.rowScope())) {
+            organizations=new ArrayList<>(); organizations.add(request.organizationId());
+            for(Long id:safe(request.descendantOrganizationIds())) if(!organizations.contains(id)) organizations.add(id);
+        } else {
+            organizations=List.of(request.organizationId());
+        }
+        List<AbacResolveResponse.FieldMask> masks=repository.findResolvedColumns(request.tenantId(),packageId,resourceType).stream()
+                .map(column -> new AbacResolveResponse.FieldMask(column.fieldName(),effectiveMask(column,request))).toList();
+        return new AbacResolveResponse(true,"ALLOWED",packageId,row.tenantField(),row.organizationField(),row.rowScope(),row.userField(),organizations,masks);
+    }
+
+    /** 校验平台模型的唯一性和交叉引用 */
+    private void validateModel(PermissionModelDocument document) {
+        Set<String> actions=new HashSet<>(); for(var action:safe(document.actions())) { String code=normalizeAction(action.actionCode()); if(!actions.add(code)) throw invalid("DUPLICATE_ACTION","动作编码重复"); }
+        Set<String> resources=new HashSet<>(); for(var resource:safe(document.resources())) { if(!resources.add(normalizeResource(resource.resourceType()))) throw invalid("DUPLICATE_RESOURCE","资源编码重复"); Set<String> resourceActions=new HashSet<>(); for(String actionCode:safe(resource.actionCodes())) { String normalized=normalizeAction(actionCode); if(!actions.contains(normalized)) throw invalid("INVALID_RESOURCE_ACTION","资源关联了未登记动作"); if(!resourceActions.add(normalized)) throw invalid("DUPLICATE_RESOURCE_ACTION","同一资源不能重复关联动作"); } }
+        for(var entity:safe(document.entities())) { if(!resources.contains(normalizeResource(entity.resourceType()))) throw invalid("INVALID_ABAC_ENTITY","ABAC 实体引用了未登记资源"); Set<String> names=new HashSet<>(); for(var field:safe(entity.fields())) names.add(field.fieldName()); if(!names.contains(entity.tenantField())||!names.contains(entity.primaryKeyField())|| (entity.organizationField()!=null&&!entity.organizationField().isBlank()&&!names.contains(entity.organizationField())) || !names.containsAll(safe(entity.userFields()))) throw invalid("INVALID_ABAC_FIELD","ABAC 控制字段必须来自扫描字段"); }
+    }
+
+    /** 校验 ABAC 权限包枚举值 */
+    private void validatePackage(AbacPackageDocument document) {
+        Set<Long> rowEntityIds=new HashSet<>();
+        for(var rule:safe(document.rowRules())) {
+            if(!rowEntityIds.add(rule.entityId()))throw invalid("DUPLICATE_ABAC_ROW_RULE","同一张表不能重复配置行级规则");
+            normalizeScope(rule.scopeType());
+            if("USER".equals(normalizeScope(rule.scopeType()))&&blankToNull(rule.userField())==null)
+                throw invalid("USER_FIELD_REQUIRED","用户级规则必须选择用户 ID 字段");
+        }
+        if(!rowEntityIds.equals(new HashSet<>(repository.findVisibleEntityIds())))
+            throw invalid("INCOMPLETE_ABAC_ROW_RULES","权限包必须为业务建模器开放的每张表配置行级规则");
+        Set<Long> columnEntityIds=new HashSet<>();
+        for(var rule:safe(document.columnRules())) {
+            if(!columnEntityIds.add(rule.entityId()))throw invalid("DUPLICATE_ABAC_COLUMN_RULE","同一张表不能重复配置列级条件");
+            for(var range:safe(rule.timeRanges())){parseTime(range.start());parseTime(range.end());}
+        }
+    }
+    private List<Long> orderedOrganizations(AbacResolveRequest request) { List<Long> result=new ArrayList<>(); result.add(request.organizationId()); for(Long id:safe(request.ancestorOrganizationIds())) if(!result.contains(id)) result.add(id); return result; }
+
+    /** 校验每个用户或组织只能归属一个有效 ABAC 权限包。 */
+    private void validateBindingAvailability(
+            long tenantId,
+            Long currentPackageId,
+            List<AbacPackageDocument.Binding> bindings
+    ) {
+        Set<String> submittedSubjects = new HashSet<>();
+        for (AbacPackageDocument.Binding binding : safe(bindings)) {
+            String subjectType = normalizeSubject(binding.subjectType());
+            if (binding.subjectId() == null || binding.subjectId() <= 0) {
+                throw invalid("INVALID_ABAC_BINDING", "包绑定对象不合法");
+            }
+            String subjectKey = subjectType + ":" + binding.subjectId();
+            if (!submittedSubjects.add(subjectKey)) {
+                throw invalid("DUPLICATE_ABAC_BINDING", "同一用户或组织不能重复绑定当前权限包");
+            }
+
+            AbacPackageRepository.BindingOwner owner = packageRepository.findOtherBindingOwner(
+                    tenantId,
+                    subjectType,
+                    binding.subjectId(),
+                    currentPackageId
+            );
+            if (owner != null) {
+                String subjectName = "ORGANIZATION".equals(subjectType) ? "组织" : "用户";
+                throw invalid(
+                        "ABAC_BINDING_CONFLICT",
+                        subjectName + "已绑定权限包：" + owner.packageName()
+                );
+            }
+        }
+    }
+    /** 条件不满足时使用全遮蔽，避免不可信上下文获得明文 */
+    private String effectiveMask(PermissionConfigurationRepository.ResolvedColumn column,AbacResolveRequest request) {
+        if(column.trustedNetworkOnly()&&!request.trustedNetwork()) return "FULL_MASK";
+        if(column.pcOnly()&&!"PC".equalsIgnoreCase(request.deviceType())) return "FULL_MASK";
+        if(column.chromiumBrowserOnly()&&!Set.of("EDGE","CHROME").contains(normalizeContext(request.browser()))) return "FULL_MASK";
+        List<AbacPackageDocument.TimeRange> ranges=readTimeRanges(column.timeRangesJson());
+        if(!ranges.isEmpty()) { try { LocalTime current=parseTime(request.tenantTime()); boolean allowed=ranges.stream().anyMatch(range -> inRange(current,parseTime(range.start()),parseTime(range.end()))); if(!allowed)return "FULL_MASK"; } catch(RuntimeException exception){return "FULL_MASK";} }
+        return column.maskStrategy();
+    }
+    private boolean inRange(LocalTime current,LocalTime start,LocalTime end){return start.isAfter(end)?!current.isBefore(start)||!current.isAfter(end):!current.isBefore(start)&&!current.isAfter(end);}
+    private LocalTime parseTime(String value){return LocalTime.parse(value);}
+    private String normalizeContext(String value){return value==null?"":value.trim().toUpperCase(Locale.ROOT);}
+    private String normalizeAction(String value){ return value.trim().toUpperCase(Locale.ROOT); }
+    private String normalizeResource(String value){ return value.trim().toLowerCase(Locale.ROOT); }
+    private String normalizeStatus(String value){ String normalized=value.trim().toUpperCase(Locale.ROOT); if(!Set.of("ACTIVE","DISABLED").contains(normalized)) throw invalid("INVALID_STATUS","状态值无效"); return normalized; }
+    private String normalizeMask(String value){ String normalized=value.trim().toUpperCase(Locale.ROOT); if(!MASKS.contains(normalized)) throw invalid("INVALID_MASK","脱敏策略无效"); return normalized; }
+    private String normalizeScope(String value){ String normalized=value.trim().toUpperCase(Locale.ROOT); if(!SCOPES.contains(normalized)) throw invalid("INVALID_SCOPE","行级范围无效"); return normalized; }
+    private String normalizeSubject(String value){ String normalized=value.trim().toUpperCase(Locale.ROOT); if(!Set.of("USER","ORGANIZATION").contains(normalized)) throw invalid("INVALID_SUBJECT","绑定主体无效"); return normalized; }
+    private String blankToNull(String value){ return value==null||value.isBlank()?null:value.trim(); }
+    private <T> List<T> safe(List<T> value){ return value==null?List.of():value; }
+    private String writeJson(Object value){ try{return objectMapper.writeValueAsString(value==null?List.of():value);}catch(JsonProcessingException exception){throw invalid("INVALID_JSON","配置无法序列化");} }
+    private List<String> readList(String json){ if(json==null||json.isBlank())return List.of(); try{return objectMapper.readValue(json,new TypeReference<>(){});}catch(JsonProcessingException exception){throw invalid("CORRUPTED_CONFIG","配置数据损坏");} }
+    private List<AbacPackageDocument.TimeRange> readTimeRanges(String json){ if(json==null||json.isBlank())return List.of(); try{return objectMapper.readValue(json,new TypeReference<>(){});}catch(JsonProcessingException exception){throw invalid("CORRUPTED_CONFIG","时间段配置损坏");} }
+    private BusinessException invalid(String code,String message){ return new BusinessException(code,message,HttpStatus.BAD_REQUEST); }
+}

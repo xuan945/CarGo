@@ -1,0 +1,88 @@
+const codeMessages = {
+  UNAUTHENTICATED: '登录状态已失效，请重新登录。',
+  CUSTOMER_UNAUTHENTICATED: '登录状态已失效，请重新登录。',
+  ACCOUNT_DISABLED: '当前账号已停用，请联系管理员。',
+  USER_NOT_AVAILABLE: '该用户当前不可用，请确认账号状态。',
+  USER_NOT_FOUND: '没有找到该用户，请确认后重试。',
+  USERNAME_EXISTS: '该登录账号已被使用，请更换后重试。',
+  CUSTOMER_ACCOUNT_EXISTS: '该账号已注册，请直接登录或更换账号。',
+  PERMISSION_DENIED: '你没有执行此操作的权限，请联系管理员调整角色或数据范围。',
+  POLICY_DENIED: '你没有执行此操作的权限，请联系管理员调整角色或数据范围。',
+  TENANT_ACCESS_DENIED: '你无法访问当前租户，请切换租户或联系管理员。',
+  INTERNAL_ACCESS_DENIED: '当前操作暂时无法完成，请稍后重试。',
+  UNTRUSTED_INTERNAL_CALL: '当前操作暂时无法完成，请稍后重试。',
+  AUTH_SERVICE_UNAVAILABLE: '账号服务暂时不可用，请稍后重试。',
+  PERMISSION_SERVICE_UNAVAILABLE: '权限校验暂时不可用，请稍后重试。',
+  FLASH_SALE_UNAVAILABLE: '活动服务暂时繁忙，请稍后重试。',
+  ORDER_QUEUE_UNAVAILABLE: '订单提交未完成，请稍后重试。',
+  VERSION_CONFLICT: '内容已被其他人更新，请刷新页面后重试。',
+  TENANT_CODE_EXISTS: '租户编码已被使用，请更换后重试。',
+  TENANT_NOT_FOUND: '没有找到该租户，可能已被删除。',
+  ORGANIZATION_NOT_FOUND: '没有找到该组织，可能已被删除。',
+  ORGANIZATION_NAME_EXISTS: '同一级下已存在同名组织，请更换名称。',
+  ORGANIZATION_DELETE_CONFLICT: '该组织还有下级组织或成员，请先移除后再删除。',
+  ORGANIZATION_MOVE_CYCLE: '不能把组织移动到自身或其下级组织中。',
+  PARENT_ORGANIZATION_DISABLED: '上级组织已停用，请先启用后再操作。',
+  INVALID_ORGANIZATION_TYPE: '请选择正确的组织类型。',
+  INVALID_ORGANIZATION_STATUS: '请选择正确的组织状态。',
+  INVALID_STORE_BUSINESS_TYPE: '请选择正确的门店业务类型。',
+  STORE_BUSINESS_TYPE_REQUIRED: '请选择门店业务类型。',
+  MEMBER_ALREADY_EXISTS: '该用户已经在当前组织中。',
+  MEMBER_NOT_FOUND: '没有找到该成员关系，请刷新页面后重试。',
+  INVALID_MEMBER_STATUS: '请选择正确的成员状态。',
+  ROLE_CODE_EXISTS: '角色编码已被使用，请更换后重试。',
+  DUPLICATE_ROLE: '该角色已存在，无需重复添加。',
+  ROLE_NOT_FOUND: '没有找到该角色，可能已被删除。',
+  ROLE_NOT_AVAILABLE: '该角色已停用或不属于当前租户。',
+  ROLE_STILL_ASSIGNED: '该角色仍分配给部分成员，请先解除绑定。',
+  BUILTIN_ROLE_READ_ONLY: '平台内置角色不能修改或删除。',
+  PLATFORM_ROLE_NOT_FOUND: '平台管理员角色尚未配置，请联系平台管理员。',
+  INVALID_SCOPE_TYPE: '请选择正确的角色范围。',
+  INVALID_ROLE_STATUS: '请选择正确的角色状态。',
+  INVALID_POLICY_SCOPE: '请选择正确的数据范围。',
+  INVALID_CATALOG_POLICY: '所选权限已不在当前业务模型中，请刷新后重新配置。',
+  INVALID_SCHEMA_SNAPSHOT: '所选结构快照无效，请重新选择。',
+  SCHEMA_SCAN_NOT_FOUND: '没有找到该结构快照，可能已被删除。',
+  SCHEMA_SCAN_FAILED: '未能读取最新表结构，请确认数据源可用后重试。',
+  VEHICLE_NOT_FOUND: '没有找到该新车，可能已被删除。',
+  PREOWNED_NOT_FOUND: '没有找到该二手车，可能已被删除。',
+  INVALID_VEHICLE_STATUS: '当前车辆状态不支持此操作，请刷新后重试。',
+  INVALID_STORE_ORGANIZATION: '请选择已启用且业务类型匹配的门店。',
+  LEAD_NOT_FOUND: '没有找到该线索，可能已被删除。',
+  LEAD_ALREADY_ASSIGNED: '该线索已有负责人，不能重复分配。',
+  AUCTION_NOT_FOUND: '没有找到该拍卖，可能已下架或删除。',
+  AUCTION_NOT_RUNNING: '拍卖当前未进行，暂时不能出价。',
+  AUCTION_NOT_ENDED: '拍卖尚未结束，暂时不能确认结果。',
+  OUTSIDE_BID_WINDOW: '当前不在竞价时间内。',
+  BID_RATE_LIMITED: '出价过于频繁，请稍等片刻。',
+  BID_TOO_LOW: '出价金额过低，请提高金额后重试。',
+  RISK_BLOCKED: '当前账号暂时无法出价，请联系客服。',
+  FLASH_SALE_NOT_FOUND: '没有找到该活动，可能已下架或结束。',
+  INVALID_IDEMPOTENCY_KEY: '请求信息已失效，请重新操作。',
+  INVALID_PAGINATION: '分页条件不正确，请刷新页面后重试。',
+}
+
+const statusMessages = {
+  400: '提交的信息有误，请检查后重试。',
+  401: '登录状态已失效，请重新登录。',
+  403: '你没有执行此操作的权限，请联系管理员。',
+  404: '要操作的内容不存在或已被删除。',
+  409: '内容已发生变化，请刷新页面后重试。',
+  422: '提交的信息无法处理，请检查后重试。',
+  429: '操作过于频繁，请稍后重试。',
+  500: '操作未完成，请稍后重试。',
+  502: '服务暂时不可用，请稍后重试。',
+  503: '服务暂时不可用，请稍后重试。',
+  504: '服务响应超时，请稍后重试。',
+}
+
+const technicalMessage = /(?:Exception|SQL|database|JWT|token|内部服务|拒绝(?:写)?操作|网关|权限中心不可用)/i
+
+export function friendlyErrorMessage({ code, status, serverMessage, networkCode } = {}) {
+  if (serverMessage && /账号或密码错误|用户名或密码错误/.test(serverMessage)) return serverMessage
+  if (codeMessages[code]) return codeMessages[code]
+  if (networkCode === 'ECONNABORTED') return '等待时间过长，请稍后重试。'
+  if (networkCode === 'ERR_NETWORK') return '无法连接到服务，请检查网络后重试。'
+  if (serverMessage && status < 500 && !technicalMessage.test(serverMessage)) return serverMessage
+  return statusMessages[status] || '操作未完成，请稍后重试。'
+}

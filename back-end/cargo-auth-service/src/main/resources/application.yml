@@ -1,0 +1,41 @@
+server:
+  port: ${SERVER_PORT:8101}
+
+spring:
+  application:
+    name: cargo-auth-service
+  datasource:
+    url: ${CARGO_DB_URL:jdbc:mysql://172.26.99.163:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    username: ${CARGO_DB_USERNAME:cargo}
+    password: ${CARGO_DB_PASSWORD:18222842971}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${CARGO_REDIS_HOST:172.26.99.163}
+      port: ${CARGO_REDIS_PORT:6379}
+      username: ${CARGO_REDIS_USERNAME:default}
+      password: ${CARGO_REDIS_PASSWORD:18222842971}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:172.26.99.163}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_DEFAULT_USER:cargo}
+    password: ${RABBITMQ_DEFAULT_PASS:18222842971}
+  sql:
+    init:
+      # 生产环境默认不自动执行 DDL；首次本地部署时显式设为 always。
+      mode: ${CARGO_DB_INIT_MODE:never}
+
+cargo:
+  auth:
+    internal:
+      # 仅后端服务使用，组织服务必须配置相同值才能验证待加入账号。
+      token: ${CARGO_AUTH_INTERNAL_TOKEN:cargo-development-auth-internal-token-2026}
+    permission:
+      base-url: ${CARGO_PERMISSION_BASE_URL:http://127.0.0.1:8103}
+      internal-token: ${CARGO_PERMISSION_INTERNAL_TOKEN:cargo-development-permission-internal-token-2026}
+    jwt:
+      issuer: cargo-auth-service
+      # 开发阶段提供共享默认值，部署环境仍可通过环境变量覆盖。
+      secret: ${CARGO_AUTH_JWT_SECRET:cargo-development-jwt-signing-key-2026-change-before-production}
+      access-token-ttl-seconds: ${CARGO_AUTH_ACCESS_TTL_SECONDS:7200}
+      refresh-token-ttl-seconds: ${CARGO_AUTH_REFRESH_TTL_SECONDS:604800}

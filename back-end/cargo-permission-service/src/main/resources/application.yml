@@ -1,0 +1,46 @@
+server:
+  port: ${SERVER_PORT:8103}
+
+spring:
+  application:
+    name: cargo-permission-service
+  datasource:
+    url: ${CARGO_PERMISSION_DB_URL:jdbc:mysql://172.26.99.163:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    username: ${CARGO_DB_USERNAME:cargo}
+    password: ${CARGO_DB_PASSWORD:18222842971}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${CARGO_REDIS_HOST:172.26.99.163}
+      port: ${CARGO_REDIS_PORT:6379}
+      username: ${CARGO_REDIS_USERNAME:default}
+      password: ${CARGO_REDIS_PASSWORD:18222842971}
+  sql:
+    init:
+      mode: ${CARGO_PERMISSION_DB_INIT_MODE:never}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:172.26.99.163}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_DEFAULT_USER:cargo}
+    password: ${RABBITMQ_DEFAULT_PASS:18222842971}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+cargo:
+  auth:
+    jwt:
+      issuer: cargo-auth-service
+      secret: ${CARGO_AUTH_JWT_SECRET:cargo-development-jwt-signing-key-2026-change-before-production}
+  permission:
+    internal-token: ${CARGO_PERMISSION_INTERNAL_TOKEN:cargo-development-permission-internal-token-2026}
+    platform-super-admin-user-ids: ${CARGO_PERMISSION_PLATFORM_SUPER_ADMIN_USER_IDS:1}
+    casbin-auto-reload-seconds: ${CARGO_PERMISSION_CASBIN_AUTO_RELOAD_SECONDS:30}
+    schema-scan-timeout-seconds: ${CARGO_PERMISSION_SCHEMA_SCAN_TIMEOUT_SECONDS:30}
+    outbox-publish-interval-ms: ${CARGO_PERMISSION_OUTBOX_PUBLISH_INTERVAL_MS:1000}

@@ -1,0 +1,2 @@
+# Local credential exports. Never commit service passwords or access secrets.
+private/

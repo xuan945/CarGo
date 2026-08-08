@@ -1,0 +1,43 @@
+server:
+  port: ${SERVER_PORT:8106}
+spring:
+  application:
+    name: cargo-auction-service
+  datasource:
+    url: ${CARGO_AUCTION_DB_URL:jdbc:mysql://172.26.99.163:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    username: ${CARGO_DB_USERNAME:cargo}
+    password: ${CARGO_DB_PASSWORD:18222842971}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${CARGO_REDIS_HOST:172.26.99.163}
+      port: ${CARGO_REDIS_PORT:6379}
+      username: ${CARGO_REDIS_USERNAME:default}
+      password: ${CARGO_REDIS_PASSWORD:18222842971}
+  rabbitmq:
+    host: ${CARGO_RABBITMQ_HOST:172.26.99.163}
+    port: ${CARGO_RABBITMQ_PORT:5672}
+    username: ${CARGO_RABBITMQ_USERNAME:cargo}
+    password: ${CARGO_RABBITMQ_PASSWORD:18222842971}
+  sql:
+    init:
+      mode: ${CARGO_AUCTION_DB_INIT_MODE:never}
+cargo:
+  auth:
+    jwt:
+      issuer: cargo-auth-service
+      secret: ${CARGO_AUTH_JWT_SECRET:cargo-development-jwt-signing-key-2026-change-before-production}
+  auction:
+    vehicle-base-url: ${CARGO_VEHICLE_INTERNAL_BASE_URL:http://127.0.0.1:8104}
+    vehicle-internal-token: ${CARGO_VEHICLE_INTERNAL_TOKEN:cargo-development-vehicle-internal-token-2026}
+    organization-base-url: ${CARGO_ORGANIZATION_INTERNAL_BASE_URL:http://127.0.0.1:8102}
+    organization-internal-token: ${CARGO_ORGANIZATION_INTERNAL_TOKEN:cargo-development-organization-internal-token-2026}
+    auth-base-url: ${CARGO_AUTH_INTERNAL_BASE_URL:http://127.0.0.1:8101}
+    auth-internal-token: ${CARGO_AUTH_INTERNAL_TOKEN:cargo-development-auth-internal-token-2026}
+    permission-base-url: ${CARGO_PERMISSION_BASE_URL:http://127.0.0.1:8103}
+    permission-internal-token: ${CARGO_PERMISSION_INTERNAL_TOKEN:cargo-development-permission-internal-token-2026}
+    internal-token: ${CARGO_AUCTION_INTERNAL_TOKEN:cargo-development-auction-internal-token-2026}
+    bid-rate-limit-per-second: ${CARGO_AUCTION_BID_RATE_LIMIT:5}
+    idempotency-ttl-seconds: ${CARGO_AUCTION_IDEMPOTENCY_TTL_SECONDS:86400}
+    web-socket-allowed-origin-patterns: ${CARGO_AUCTION_WS_ALLOWED_ORIGINS:*}
+    scheduler-interval-ms: ${CARGO_AUCTION_SCHEDULER_INTERVAL_MS:1000}

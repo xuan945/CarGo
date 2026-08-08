@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS external_customer_account (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  username VARCHAR(64) NOT NULL,
+  mobile VARCHAR(32) NOT NULL,
+  password_hash VARCHAR(100) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+  token_version BIGINT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_external_customer_username (username),
+  UNIQUE KEY uk_external_customer_mobile (mobile)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

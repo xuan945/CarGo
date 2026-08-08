@@ -1,0 +1,11 @@
+DROP TABLE IF EXISTS permission_relation_model;
+DROP TABLE IF EXISTS permission_frontend_mapping;
+DROP TABLE IF EXISTS permission_api_mapping;
+DROP TABLE IF EXISTS permission_attribute_model;
+DROP TABLE IF EXISTS permission_field_model;
+DROP TABLE IF EXISTS permission_action_model;
+DROP TABLE IF EXISTS permission_resource_model;
+DROP TABLE IF EXISTS permission_catalog_release;
+DROP TABLE IF EXISTS tenant_abac_policy;
+DROP TABLE IF EXISTS relation_tuple;
+DROP TABLE IF EXISTS casbin_rule;
