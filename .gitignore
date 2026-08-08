@@ -1,2 +1,13 @@
 # Local credential exports. Never commit service passwords or access secrets.
 private/
+
+# Local credentials and machine-specific files.
+accounts.txt
+*.DS_Store
+
+# Build outputs and IDE metadata.
+**/target/
+**/.idea/
+
+# Generated deployment archives.
+back-end/deploy/*.zip
