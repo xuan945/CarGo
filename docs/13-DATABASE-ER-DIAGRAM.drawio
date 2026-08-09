@@ -1,0 +1,39 @@
+<mxfile host="app.diagrams.net" modified="2026-08-09T00:00:00.000Z" agent="Codex" version="24.7.17">
+  <diagram id="cargo-er" name="CarGo Database ER">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="tenant" value="tenant" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1" vertex="1" parent="1"><mxGeometry x="40" y="40" width="160" height="50" as="geometry"/></mxCell>
+        <mxCell id="org" value="organization" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1" vertex="1" parent="1"><mxGeometry x="260" y="40" width="180" height="50" as="geometry"/></mxCell>
+        <mxCell id="user" value="user_account" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1" vertex="1" parent="1"><mxGeometry x="520" y="40" width="180" height="50" as="geometry"/></mxCell>
+        <mxCell id="membership" value="organization_user_membership" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1" vertex="1" parent="1"><mxGeometry x="760" y="40" width="230" height="50" as="geometry"/></mxCell>
+        <mxCell id="role" value="role" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1" vertex="1" parent="1"><mxGeometry x="1040" y="40" width="160" height="50" as="geometry"/></mxCell>
+        <mxCell id="casbin" value="casbin_rule" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1" vertex="1" parent="1"><mxGeometry x="1250" y="40" width="170" height="50" as="geometry"/></mxCell>
+
+        <mxCell id="vehicle" value="vehicle" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1" vertex="1" parent="1"><mxGeometry x="80" y="220" width="160" height="50" as="geometry"/></mxCell>
+        <mxCell id="preowned" value="pre_owned_vehicle" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1" vertex="1" parent="1"><mxGeometry x="320" y="220" width="200" height="50" as="geometry"/></mxCell>
+        <mxCell id="lead" value="sales_lead" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1" vertex="1" parent="1"><mxGeometry x="600" y="220" width="170" height="50" as="geometry"/></mxCell>
+        <mxCell id="follow" value="lead_follow_up" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1" vertex="1" parent="1"><mxGeometry x="850" y="220" width="180" height="50" as="geometry"/></mxCell>
+        <mxCell id="auction" value="auction" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1" vertex="1" parent="1"><mxGeometry x="1080" y="220" width="160" height="50" as="geometry"/></mxCell>
+        <mxCell id="bid" value="auction_bid" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1" vertex="1" parent="1"><mxGeometry x="1280" y="220" width="180" height="50" as="geometry"/></mxCell>
+        <mxCell id="settlement" value="auction_settlement" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1" vertex="1" parent="1"><mxGeometry x="1080" y="360" width="200" height="50" as="geometry"/></mxCell>
+
+        <mxCell id="e1" value="parent_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#6c8ebf" edge="1" parent="1" source="org" target="org"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" value="tenant_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="tenant" target="org"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" value="organization_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="org" target="membership"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" value="user_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="user" target="membership"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" value="tenant_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="tenant" target="role"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" value="role_id / subject" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="role" target="casbin"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" value="organization_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="org" target="vehicle"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" value="organization_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="org" target="preowned"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e9" value="vehicle_id (logical)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=block" edge="1" parent="1" source="vehicle" target="lead"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e10" value="pre_owned_vehicle_id (logical)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=block" edge="1" parent="1" source="preowned" target="lead"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e11" value="lead_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="lead" target="follow"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e12" value="pre_owned_vehicle_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=block" edge="1" parent="1" source="preowned" target="auction"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e13" value="auction_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="auction" target="bid"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e14" value="auction_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="auction" target="settlement"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e15" value="organization_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block" edge="1" parent="1" source="org" target="auction"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
