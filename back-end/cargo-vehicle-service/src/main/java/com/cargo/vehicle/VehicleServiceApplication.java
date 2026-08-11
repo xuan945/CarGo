@@ -1,5 +1,6 @@
 package com.cargo.vehicle;
 
+import com.cargo.common.time.BusinessTime;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -16,6 +17,7 @@ import com.cargo.vehicle.config.InternalServiceProperties;
 public class VehicleServiceApplication {
     /** 启动车辆服务 */
     public static void main(String[] args) {
+        BusinessTime.forceDefaultZone();
         SpringApplication.run(VehicleServiceApplication.class, args);
     }
 }

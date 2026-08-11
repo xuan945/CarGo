@@ -120,6 +120,7 @@ export const permissionApi = {
   deleteBinding: (id) => http.delete(`/role-bindings/${id}`).then(unwrap),
   abacPackages: () => query('/abac/packages'),
   abacSchemaSnapshots: () => query('/abac/packages/schema-snapshots'),
+  abacSchemaSnapshot: (snapshotId) => query(`/abac/packages/schema-snapshots/${snapshotId}`),
   sensitiveFields: () => query('/abac/packages/sensitive-fields'),
   pullSensitiveFields: () => post('/abac/packages/sensitive-fields/pull'),
   saveSensitiveFields: (data) => put('/abac/packages/sensitive-fields', data),

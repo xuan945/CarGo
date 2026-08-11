@@ -53,16 +53,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OrganizationServiceImpl implements OrganizationService {
     private static final Set<String> ORGANIZATION_TYPES = Set.of(
+            "CLUSTER",
             "GROUP",
             "REGION",
             "SUBSIDIARY",
             "STORE"
     );
     private static final Map<String, Integer> ORGANIZATION_TYPE_LEVELS = Map.of(
-            "GROUP", 0,
+            "CLUSTER", 0,
             "REGION", 1,
             "SUBSIDIARY", 2,
-            "STORE", 3
+            "STORE", 3,
+            "GROUP", 4
     );
 
     private final OrganizationRepository organizationRepository;
@@ -117,7 +119,7 @@ public class OrganizationServiceImpl implements OrganizationService {
 
         // 根组织是租户内所有成员关系的授权锚点，路径在获得自增主键后补全。
         Organization root = new Organization(
-                0L, tenant.getId(), 0L, currentUser.userId(), null, "/", "GROUP", null,
+                0L, tenant.getId(), 0L, currentUser.userId(), null, "/", "CLUSTER", null,
                 tenant.getName(), "ACTIVE", 0L
         );
         organizationRepository.create(root);
@@ -127,7 +129,7 @@ public class OrganizationServiceImpl implements OrganizationService {
         organizationRepository.updatePath(savedRoot.getId(), rootPath);
         organizationRepository.initializeOrganizationId(savedRoot.getId());
         root = new Organization(
-                savedRoot.getId(), tenant.getId(), savedRoot.getId(), currentUser.userId(), null, rootPath, "GROUP", null,
+                savedRoot.getId(), tenant.getId(), savedRoot.getId(), currentUser.userId(), null, rootPath, "CLUSTER", null,
                 tenant.getName(), "ACTIVE", 0L
         );
 
@@ -768,7 +770,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     /**
      * 校验组织类型与父节点是否满足固定层级
      *
-     * GROUP 只能作为根节点，后续层级必须依次为 REGION、SUBSIDIARY、STORE
+     * CLUSTER 只能作为根节点，后续层级必须依次为 REGION、SUBSIDIARY、STORE、GROUP
      */
     private void validateOrganizationPlacement(String organizationType, Organization parent) {
         int organizationLevel = ORGANIZATION_TYPE_LEVELS.get(organizationType);

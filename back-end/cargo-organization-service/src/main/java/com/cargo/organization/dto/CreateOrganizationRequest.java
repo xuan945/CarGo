@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Size;
  *
  * - parentId：父组织 ID；创建根组织时为 null。
  * - orgType：组织类型。
- *   枚举值：GROUP（集团）、REGION（区域）、SUBSIDIARY（子公司）、STORE（门店）。
+ *   枚举值：CLUSTER（集团）、REGION（区域）、SUBSIDIARY（子公司）、STORE（门店）、GROUP（组）。
  * - name：组织名称，不能为空，最长 128 个字符。
  * - storeBusinessType：门店业务类型；仅 orgType 为 STORE 时必填。
  */

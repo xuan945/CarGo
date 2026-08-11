@@ -16,8 +16,8 @@ import java.time.Instant;
  * - vehicleId：已发布车源主键。
  * - vehicleType：车源类型，仅 NEW 或 PRE_OWNED。
  * - leadType：线索类型，仅 INQUIRY 或 TEST_DRIVE。
- * - contactName：联系人姓名，仅用于加密保存。
- * - mobile：联系人手机号，仅用于加密保存和去重哈希。
+ * - contactName：联系人姓名，服务端清理首尾空白后明文保存。
+ * - mobile：联系人手机号，服务端清理空格和连字符后明文保存。
  * - appointmentAt：试驾预约时间，INQUIRY 时可以为空。
  */
 public record CreateLeadRequest(

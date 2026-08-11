@@ -2,11 +2,11 @@ package com.cargo.vehicle.client;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.exception.BusinessException;
+import com.cargo.common.time.BusinessTime;
 import com.cargo.vehicle.config.PermissionServiceProperties;
 import com.cargo.vehicle.dto.AbacDataScope;
 import com.cargo.vehicle.dto.OrganizationAbacContext;
 import com.cargo.vehicle.token.CurrentUser;
-import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.List;
@@ -76,7 +76,7 @@ public class PermissionClient {
                     safe(context.descendantOrganizationIds()),
                     safe(context.tenantOrganizationIds()),
                     resourceType,
-                    LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+                    BusinessTime.currentTime().format(DateTimeFormatter.ofPattern("HH:mm"))
             );
             ApiResponse<AbacResolveResult> response = client.post()
                     .uri("/internal/abac/resolve")
@@ -96,7 +96,10 @@ public class PermissionClient {
             List<AbacDataScope.FieldMask> masks = safe(result.fieldMasks()).stream()
                     .map(mask -> new AbacDataScope.FieldMask(mask.fieldName(), mask.maskStrategy()))
                     .toList();
-            return new AbacDataScope(result.rowScope(), organizationIds, masks);
+            return new AbacDataScope(
+                    result.rowScope(), organizationIds, result.userField(),
+                    result.userField() == null ? null : user.userId(), masks
+            );
         } catch (BusinessException exception) {
             throw exception;
         } catch (Exception exception) {

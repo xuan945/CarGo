@@ -26,9 +26,9 @@ onMounted(async () => {
     if (!organization.contexts.length) await organization.load()
     const contextIsValid = organization.contexts.some((item) => String(item.id) === String(organization.selectedId))
     if (!contextIsValid) organization.select(organization.contexts[0]?.id || (auth.isPlatformAdmin ? organization.tree[0]?.id : ''))
-    const organizationId = Number(organization.selectedId)
-    if (!Number.isInteger(organizationId) || organizationId <= 0) return router.replace('/403')
-    const checks = await Promise.allSettled(destinations.map((item) => permissionApi.checkCurrent(item.permission, organizationId)))
+    const checks = await Promise.allSettled(
+      destinations.map((item) => permissionApi.checkCurrent(item.permission)),
+    )
     const allowed = destinations.find((item, index) => checks[index].status === 'fulfilled' && checks[index].value?.allowed === true)
     if (allowed) return router.replace(allowed.path)
     if (checks.every((item) => item.status === 'fulfilled')) return router.replace('/403')

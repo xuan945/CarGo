@@ -20,6 +20,7 @@ const detailData = ref(null)
 const status = ref('')
 const vehicleOptionsLoading = ref(false)
 const vehicleOptions = ref([])
+const auctionVehicles = ref({})
 const form = reactive({
   preOwnedVehicleId: '',
   startAt: '',
@@ -40,9 +41,22 @@ async function load() {
       organizationId: organization.selectedId || undefined,
       status: status.value || undefined,
     })
+    await loadAuctionVehicles(data.value.items || [])
   } finally {
     loading.value = false
   }
+}
+async function loadAuctionVehicles(auctions) {
+  const ids = [...new Set(auctions.map((item) => item.preOwnedVehicleId).filter(Boolean))]
+  const responses = await Promise.allSettled(ids.map((id) => preOwnedApi.detail(id)))
+  const next = {}
+  responses.forEach((response, index) => {
+    if (response.status === 'fulfilled') next[ids[index]] = response.value
+  })
+  auctionVehicles.value = next
+}
+function auctionVehicle(row) {
+  return auctionVehicles.value[row.preOwnedVehicleId]
 }
 async function loadVehicleOptions() {
   if (!organization.selectedId) {
@@ -173,12 +187,18 @@ onMounted(async () => {
           value="RUNNING" /><el-option label="已结束" value="ENDED" /></el-select
       ><span class="muted">共 {{ data.total }} 条</span>
     </div>
-    <el-table v-loading="loading" :data="data.items"
-      ><el-table-column prop="auctionNo" label="拍卖编号" min-width="160" /><el-table-column
-        prop="preOwnedVehicleId"
-        label="二手车源"
-        width="110"
-      /><el-table-column label="当前价" width="130"
+    <el-table v-loading="loading" :data="data.items">
+      <el-table-column prop="auctionNo" label="拍卖编号" min-width="160" />
+      <el-table-column label="二手车源" min-width="220">
+        <template #default="{ row }">
+          <template v-if="auctionVehicle(row)">
+            <b>{{ auctionVehicle(row).brand }} {{ auctionVehicle(row).series }}</b>
+            <div class="muted">{{ auctionVehicle(row).model }}</div>
+          </template>
+          <span v-else class="muted">二手车源 #{{ row.preOwnedVehicleId }}</span>
+        </template>
+      </el-table-column>
+      ><el-table-column label="当前价" width="130"
         ><template #default="{ row }"
           ><span class="money">{{
             currency(row.currentPrice || row.startingPrice)

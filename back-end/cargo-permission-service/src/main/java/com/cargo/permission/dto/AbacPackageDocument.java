@@ -15,7 +15,9 @@ public record AbacPackageDocument(
         @NotBlank String status, long version, List<@Valid RowRule> rowRules,
         List<@Valid ColumnRule> columnRules, List<@Valid Binding> bindings
 ) {
-    public record RowRule(@NotNull Long entityId, @NotBlank String scopeType, String userField) { }
+    public record RowRule(@NotNull Long entityId, @NotBlank String parentMode,
+                          @NotBlank String selfMode, @NotBlank String childMode,
+                          String ownershipField) { }
     public record ColumnRule(@NotNull Long entityId, boolean trustedNetworkOnly,
                              List<@Valid TimeRange> timeRanges, boolean pcOnly,
                              boolean chromiumBrowserOnly) { }

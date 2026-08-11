@@ -1,5 +1,6 @@
 package com.cargo.permission;
 
+import com.cargo.common.time.BusinessTime;
 import com.cargo.permission.config.PermissionProperties;
 import com.cargo.permission.config.JwtProperties;
 import org.springframework.boot.SpringApplication;
@@ -23,6 +24,7 @@ public class PermissionServiceApplication {
      * 初始化策略管理、授权校验和事件消费组件。
      */
     public static void main(String[] args) {
+        BusinessTime.forceDefaultZone();
         SpringApplication.run(PermissionServiceApplication.class, args);
     }
 }

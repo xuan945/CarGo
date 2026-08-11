@@ -9,6 +9,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.util.List;
 import java.util.Set;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -68,6 +70,20 @@ public class InternalAuthorizationController {
         return permissionProperties.platformSuperAdminUserIds() == null
                 ? Set.of()
                 : Set.copyOf(permissionProperties.platformSuperAdminUserIds());
+    }
+
+    /**
+     * 返回目标组织内可自动承接销售线索的用户
+     * 候选人必须同时是有效组织成员，并通过角色拥有 sales_lead:assign 授权
+     */
+    @GetMapping("/lead-assignees")
+    public List<Long> listLeadAssignees(
+            @RequestHeader("X-Internal-Token") String internalToken,
+            @RequestParam long tenantId,
+            @RequestParam long organizationId
+    ) {
+        verifyInternalToken(internalToken);
+        return authorizationService.findLeadAssigneeUserIds(tenantId, organizationId);
     }
 
     /** 查询租户超级管理员角色绑定状态，供认证响应提供真实前端身份标识。 */

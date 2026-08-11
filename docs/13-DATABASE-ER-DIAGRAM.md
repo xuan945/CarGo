@@ -1,132 +1,56 @@
 # CarGo 当前数据库 ER 图
 
-> 根据各微服务 `src/main/resources/schema.sql` 及已存在 migration 整理。跨服务数据库没有物理外键，图中的虚线表示通过 ID 建立的业务逻辑关系。
+> 更新时间：2026-08-11。实线为同库物理外键，虚线语义为跨服务逻辑关联。节点仅标记表名，字段写在关系上。
 
 ```mermaid
-erDiagram
-  TENANT ||--o{ ORGANIZATION : contains
-  ORGANIZATION ||--o{ ORGANIZATION : parent_of
-  ORGANIZATION ||--o| ORGANIZATION_USER_MEMBERSHIP : mounts
-  USER_ACCOUNT ||--o| ORGANIZATION_USER_MEMBERSHIP : belongs_to
-  USER_ACCOUNT ||--o{ USER_REFRESH_SESSION : owns
-  TENANT ||--o{ USER_TENANT_MEMBERSHIP : scopes
-  USER_ACCOUNT ||--o{ USER_TENANT_MEMBERSHIP : joins
+flowchart LR
+  tenant[tenant] -->|tenant_id| organization[organization]
+  organization -->|parent_id| organization
+  organization -->|organization_id| membership[organization_user_membership]
+  user[user_account] -->|user_id| membership
+  user -->|user_id| userTenant[user_tenant_membership]
+  tenant -->|tenant_id| userTenant
+  user -->|user_id| refresh[user_refresh_session]
 
-  TENANT ||--o{ ROLE : owns
-  ROLE ||--o{ CASBIN_RULE : grants
+  tenant -.->|tenant_id| role[role]
+  role -->|role_id| roleBinding[tenant_role_binding]
+  user -.->|user_id| roleBinding
+  organization -.->|organization_id| roleBinding
+  role -->|role_id| rolePermission[role_permission]
+  resource[permission_resource] -->|resource_type| rolePermission
+  action[permission_action] -->|action_code| rolePermission
+  resource -->|resource_type| resourceAction[permission_resource_action]
+  action -->|action_code| resourceAction
 
-  ORGANIZATION ||--o{ VEHICLE : owns
-  ORGANIZATION ||--o{ PRE_OWNED_VEHICLE : owns
-  ORGANIZATION ||--o{ SALES_LEAD : owns
-  USER_ACCOUNT ||--o{ SALES_LEAD : assigned_to
-  VEHICLE ||--o{ SALES_LEAD : generates
-  PRE_OWNED_VEHICLE ||--o{ AUCTION : auctioned_as
-  AUCTION ||--o{ AUCTION_BID : receives
-  USER_ACCOUNT ||--o{ AUCTION_BID : bids
-  AUCTION ||--o| AUCTION_SETTLEMENT : settles
-  SALES_LEAD ||--o{ LEAD_FOLLOW_UP : follows
+  abacEntity[permission_abac_entity] -->|entity_id| abacField[permission_abac_field]
+  abacEntity -->|entity_id| rowRule[abac_row_rule]
+  abacPackage[abac_package] -->|package_id| rowRule
+  abacPackage -->|package_id| columnPolicy[abac_column_policy]
+  abacPackage -->|package_id| packageBinding[abac_package_binding]
+  snapshot[permission_schema_snapshot] -->|snapshot_id| snapshotTable[permission_schema_snapshot_table]
+  snapshotTable -->|snapshot_table_id| snapshotField[permission_schema_snapshot_field]
+  tenantSensitive[tenant_sensitive_snapshot] -->|snapshot_id| tenantSensitiveField[tenant_sensitive_field]
 
-  AUCTION ||--o{ AUCTION_AUDIT_LOG : audits
-  AUCTION ||--o{ AUCTION_OUTBOX_EVENT : emits
-  SALES_LEAD ||--o{ LEAD_AUDIT_LOG : audits
-  SALES_LEAD ||--o{ LEAD_AUDIT_OUTBOX : emits
-  VEHICLE ||--o{ VEHICLE_AUDIT_LOG : audits
-  VEHICLE ||--o{ VEHICLE_AUDIT_OUTBOX : emits
+  organization -.->|organization_id| vehicle[vehicle]
+  organization -.->|organization_id| preowned[pre_owned_vehicle]
+  organization -.->|organization_id| lead[sales_lead]
+  vehicle -.->|vehicle_id + vehicle_type| lead
+  preowned -.->|vehicle_id + vehicle_type| lead
+  lead -->|lead_id| follow[lead_follow_up]
 
-  TENANT {
-    bigint id PK
-    varchar tenant_code UK
-    varchar name
-    varchar status
-  }
-  ORGANIZATION {
-    bigint id PK
-    bigint tenant_id
-    bigint parent_id FK
-    varchar name
-    varchar organization_type
-    varchar store_business_type
-  }
-  USER_ACCOUNT {
-    bigint id PK
-    varchar username UK
-    varchar status
-  }
-  ORGANIZATION_USER_MEMBERSHIP {
-    bigint id PK
-    bigint tenant_id
-    bigint organization_id FK
-    bigint user_id
-    varchar status
-  }
-  ROLE {
-    bigint id PK
-    bigint tenant_id
-    varchar code
-    varchar status
-  }
-  CASBIN_RULE {
-    bigint id PK
-    varchar ptype
-    varchar v0
-    varchar v1
-    varchar v2
-  }
-  VEHICLE {
-    bigint id PK
-    bigint tenant_id
-    bigint organization_id
-    varchar status
-  }
-  PRE_OWNED_VEHICLE {
-    bigint id PK
-    bigint tenant_id
-    bigint organization_id
-    json inspection_report_json
-    varchar status
-  }
-  SALES_LEAD {
-    bigint id PK
-    bigint tenant_id
-    bigint organization_id
-    bigint vehicle_id
-    bigint assignee_user_id
-    varchar vehicle_type
-    varchar status
-  }
-  AUCTION {
-    bigint id PK
-    bigint tenant_id
-    bigint organization_id
-    bigint pre_owned_vehicle_id
-    bigint created_by
-    bigint current_bidder_id
-    varchar status
-  }
-  AUCTION_BID {
-    bigint id PK
-    bigint auction_id
-    bigint user_id
-    decimal bid_amount
-  }
-  AUCTION_SETTLEMENT {
-    bigint id PK
-    bigint auction_id UK
-    bigint winner_user_id
-  }
-  LEAD_FOLLOW_UP {
-    bigint id PK
-    bigint lead_id
-    bigint actor_user_id
-  }
+  preowned -.->|pre_owned_vehicle_id| auction[auction]
+  auction -->|auction_id| bid[auction_bid]
+  auction -->|auction_id| settlement[auction_settlement]
+  user -.->|user_id| bid
+
+  vehicle -.->|vehicle_id| campaign[flash_sale_campaign]
+  campaign -->|campaign_id| flashOrder[flash_sale_order]
+  customer[external_customer_account] -.->|customer_user_id| flashOrder
 ```
 
-## 关系说明
+## 说明
 
-- `organization.parent_id` 是组织树唯一递归关系；成员通过 `organization_user_membership` 挂载到组织。
-- `vehicle` 与 `pre_owned_vehicle` 是分离的车辆主表；二手车检测报告直接存于 `inspection_report_json`，没有独立报告表。
-- `auction.active_vehicle_id` 逻辑指向 `pre_owned_vehicle.id`；拍卖出价和结算分别由 `auction_bid`、`auction_settlement` 组成。
-- `sales_lead.vehicle_id` 根据 `vehicle_type` 逻辑指向新车或二手车主表；当前 schema 未建立跨服务物理外键。
-- `tenant_id`、`organization_id`、`owner_user_id/assignee_user_id` 是 ABAC 行级权限的主要归属字段。
-- 审计表和 outbox 表均为各服务本地表，通过业务 ID 关联主表，不参与业务主数据关系。
-- `permission_schema_scan`、`permission_resource_action`、`permission_outbox_event` 属于权限服务的配置/事件表；当前权限 schema 未建立资源模型、动作模型的独立物理表，目录数据由迁移版本维护。
+- 权限服务不使用 `casbin_rule`；Casbin 策略由角色绑定和角色权限加载。
+- `permission_abac_entity_relation` 通过 `parent_table/field → child_table/field` 保存可配置的父子实体关系，因此不画成固定业务外键。
+- 车辆、线索、拍卖和秒杀之间是跨服务逻辑关联，没有数据库物理外键。
+- 审计与 Outbox 表通过资源 ID 关联主表，为避免影响主业务关系可读性未全部绘制。

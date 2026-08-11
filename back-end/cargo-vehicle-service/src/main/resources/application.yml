@@ -3,17 +3,21 @@ server:
 spring:
   application:
     name: cargo-vehicle-service
+  jackson:
+    time-zone: Asia/Shanghai
   datasource:
-    url: ${CARGO_VEHICLE_DB_URL:jdbc:mysql://172.26.99.163:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    url: ${CARGO_VEHICLE_DB_URL:jdbc:mysql://172.26.99.163:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
     username: ${CARGO_DB_USERNAME:cargo}
-    password: ${CARGO_DB_PASSWORD:18222842971}
+    password: ${CARGO_DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      connection-init-sql: "SET time_zone = '+08:00'"
   data:
     redis:
       host: ${CARGO_REDIS_HOST:172.26.99.163}
       port: ${CARGO_REDIS_PORT:6379}
       username: ${CARGO_REDIS_USERNAME:default}
-      password: ${CARGO_REDIS_PASSWORD:18222842971}
+      password: ${CARGO_REDIS_PASSWORD}
   sql:
     init:
       mode: ${CARGO_VEHICLE_DB_INIT_MODE:never}
@@ -21,19 +25,19 @@ spring:
     host: ${CARGO_RABBITMQ_HOST:172.26.99.163}
     port: ${CARGO_RABBITMQ_PORT:5672}
     username: ${CARGO_RABBITMQ_USERNAME:cargo}
-    password: ${CARGO_RABBITMQ_PASSWORD:18222842971}
+    password: ${CARGO_RABBITMQ_PASSWORD}
 cargo:
   auth:
     jwt:
       issuer: cargo-auth-service
-      secret: ${CARGO_AUTH_JWT_SECRET:cargo-development-jwt-signing-key-2026-change-before-production}
+      secret: ${CARGO_AUTH_JWT_SECRET}
   permission:
     base-url: ${CARGO_PERMISSION_BASE_URL:http://127.0.0.1:8103}
-    internal-token: ${CARGO_PERMISSION_INTERNAL_TOKEN:cargo-development-permission-internal-token-2026}
+    internal-token: ${CARGO_PERMISSION_INTERNAL_TOKEN}
   organization:
     internal:
       base-url: ${CARGO_ORGANIZATION_INTERNAL_BASE_URL:http://127.0.0.1:8102}
-      token: ${CARGO_ORGANIZATION_INTERNAL_TOKEN:cargo-development-organization-internal-token-2026}
+      token: ${CARGO_ORGANIZATION_INTERNAL_TOKEN}
   vehicle:
     internal:
-      token: ${CARGO_VEHICLE_INTERNAL_TOKEN:cargo-development-vehicle-internal-token-2026}
+      token: ${CARGO_VEHICLE_INTERNAL_TOKEN}

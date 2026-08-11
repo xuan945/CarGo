@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { House, OfficeBuilding, Van, Refresh, Connection, Tickets, Key, Grid, OfficeBuilding as TenantIcon, Timer } from '@element-plus/icons-vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -28,17 +28,20 @@ const menu = [
   { path: '/dealer/auctions', label: '拍卖管理', icon: Connection, permission: 'auction:read' },
   { path: '/dealer/flash-sales', label: '新车秒杀管理', icon: Timer, permission: 'flash_sale:read' },
 ]
-const visibleMenu = computed(() => menu.filter((item) => routeAccess.value[item.path] !== false))
+const visibleMenu = computed(() => {
+  const tenantMenu = auth.isNormalTenant ? menu : menu.filter((item) => item.path === '/dealer/organizations')
+  // 权限结果返回前不展示业务入口，避免短暂暴露无权菜单
+  return tenantMenu.filter((item) => routeAccess.value[item.path] === true)
+})
 function logout() { auth.logout(); location.assign('/') }
 async function switchTenant(tenantId) { try { await auth.switchTenant(Number(tenantId)); location.assign('/dealer') } catch (error) { notifyError(error) } }
 async function loadRouteAccess() {
   if (!route.path.startsWith('/dealer')) return
-  const organizationId = Number(organization.selectedId)
-  if (!Number.isInteger(organizationId) || organizationId <= 0) {
-    routeAccess.value = Object.fromEntries(menu.map((item) => [item.path, false]))
-    return
-  }
-  const checks = await Promise.allSettled(menu.map((item) => permissionApi.checkCurrent(item.permission, organizationId)))
+  // 租户切换期间先清空旧租户的角色动作可见性结果
+  routeAccess.value = Object.fromEntries(menu.map((item) => [item.path, false]))
+  const checks = await Promise.allSettled(
+    menu.map((item) => permissionApi.checkCurrent(item.permission)),
+  )
   const next = {}
   checks.forEach((result, index) => {
     if (result.status === 'fulfilled') next[menu[index].path] = result.value?.allowed === true
@@ -63,6 +66,14 @@ async function navigate(path) {
   try { await router.push({ path }) } finally { navigating.value = false }
 }
 onMounted(initialize)
+
+// RBAC 菜单只由当前租户中的角色动作决定；组织切换仅影响业务上下文和 ABAC 数据范围
+watch(
+  () => [auth.user?.tenantId, organization.selectedId],
+  () => {
+    void loadRouteAccess()
+  }
+)
 </script>
 <template>
   <div v-loading.fullscreen.lock="initializing || navigating" element-loading-text="正在加载管理后台…" class="admin-frame">
@@ -72,7 +83,7 @@ onMounted(initialize)
         <el-menu-item v-for="item in visibleMenu" :key="item.path" :index="item.path"><el-icon><component :is="item.icon" /></el-icon><span>{{ item.label }}</span></el-menu-item>
         <el-sub-menu v-if="auth.isTenantAdmin && auth.isNormalTenant" index="/dealer/permissions"><template #title><el-icon><Key /></el-icon><span>权限配置器</span></template><el-menu-item index="/dealer/permissions/roles">角色绑定</el-menu-item><el-menu-item index="/dealer/permissions/rbac">RBAC 策略</el-menu-item><el-menu-item index="/dealer/permissions/abac">ABAC 权限包</el-menu-item><el-menu-item index="/dealer/permissions/sensitive-fields">敏感字段</el-menu-item></el-sub-menu>
         <el-menu-item v-if="auth.isPlatformAdmin && auth.isPlatformOverviewTenant" index="/platform/tenants"><el-icon><TenantIcon /></el-icon><span>租户与用户</span></el-menu-item>
-        <el-sub-menu v-if="auth.isPlatformAdmin && auth.isPlatformOverviewTenant" index="/platform/business-modeler"><template #title><el-icon><Grid /></el-icon><span>业务建模器</span></template><el-menu-item index="/platform/business-modeler/platform-roles">平台角色</el-menu-item><el-menu-item index="/platform/business-modeler/actions">动作类型</el-menu-item><el-menu-item index="/platform/business-modeler/resources">资源类型</el-menu-item><el-menu-item index="/platform/business-modeler/abac-entities">ABAC 实体字段</el-menu-item><el-menu-item index="/platform/business-modeler/abac-capabilities">ABAC 控制组件</el-menu-item></el-sub-menu>
+        <el-sub-menu v-if="auth.isPlatformAdmin && auth.isPlatformOverviewTenant" index="/platform/business-modeler"><template #title><el-icon><Grid /></el-icon><span>业务建模器</span></template><el-menu-item index="/platform/business-modeler/platform-roles">平台角色</el-menu-item><el-menu-item index="/platform/business-modeler/actions">动作类型</el-menu-item><el-menu-item index="/platform/business-modeler/resources">资源类型</el-menu-item><el-menu-item index="/platform/business-modeler/abac-entities">ABAC 实体字段</el-menu-item><el-menu-item index="/platform/business-modeler/abac-relations">ABAC 父子实体</el-menu-item><el-menu-item index="/platform/business-modeler/abac-capabilities">ABAC 控制组件</el-menu-item></el-sub-menu>
       </el-menu>
       <div class="sidebar-footer">
         <section class="sidebar-account">

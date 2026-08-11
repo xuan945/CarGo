@@ -3,21 +3,25 @@ server:
 spring:
   application:
     name: cargo-flash-sale-service
+  jackson:
+    time-zone: Asia/Shanghai
   datasource:
-    url: ${CARGO_FLASH_SALE_DB_URL:jdbc:mysql://172.26.99.163:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    url: ${CARGO_FLASH_SALE_DB_URL:jdbc:mysql://172.26.99.163:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
     username: ${CARGO_DB_USERNAME:cargo}
-    password: ${CARGO_DB_PASSWORD:18222842971}
+    password: ${CARGO_DB_PASSWORD}
+    hikari:
+      connection-init-sql: "SET time_zone = '+08:00'"
   data:
     redis:
       host: ${CARGO_REDIS_HOST:172.26.99.163}
       port: ${CARGO_REDIS_PORT:6379}
       username: ${CARGO_REDIS_USERNAME:default}
-      password: ${CARGO_REDIS_PASSWORD:18222842971}
+      password: ${CARGO_REDIS_PASSWORD}
   rabbitmq:
     host: ${CARGO_RABBITMQ_HOST:172.26.99.163}
     port: ${CARGO_RABBITMQ_PORT:5672}
     username: ${CARGO_RABBITMQ_USERNAME:cargo}
-    password: ${CARGO_RABBITMQ_PASSWORD:18222842971}
+    password: ${CARGO_RABBITMQ_PASSWORD}
     publisher-confirm-type: correlated
   sql:
     init:
@@ -26,10 +30,12 @@ cargo:
   auth:
     jwt:
       issuer: cargo-auth-service
-      secret: ${CARGO_AUTH_JWT_SECRET:cargo-development-jwt-signing-key-2026-change-before-production}
+      secret: ${CARGO_AUTH_JWT_SECRET}
   flash-sale:
-    internal-token: ${CARGO_FLASH_SALE_INTERNAL_TOKEN:cargo-development-flash-sale-internal-token-2026}
+    internal-token: ${CARGO_FLASH_SALE_INTERNAL_TOKEN}
     permission-base-url: ${CARGO_PERMISSION_BASE_URL:http://127.0.0.1:8103}
-    permission-internal-token: ${CARGO_PERMISSION_INTERNAL_TOKEN:cargo-development-permission-internal-token-2026}
+    permission-internal-token: ${CARGO_PERMISSION_INTERNAL_TOKEN}
+    organization-base-url: ${CARGO_ORGANIZATION_INTERNAL_BASE_URL:http://127.0.0.1:8102}
+    organization-internal-token: ${CARGO_ORGANIZATION_INTERNAL_TOKEN}
     local-cache-seconds: ${CARGO_FLASH_SALE_LOCAL_CACHE_SECONDS:30}
     redis-cache-seconds: ${CARGO_FLASH_SALE_REDIS_CACHE_SECONDS:300}

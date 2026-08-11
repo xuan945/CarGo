@@ -1,6 +1,17 @@
 export function currency(value) {
   if (value == null) return '—'
-  return new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 }).format(value)
+
+  // ABAC 列级策略会将价格替换为 ****** 或局部遮蔽字符串，不能继续按数值格式化
+  if (typeof value === 'string' && value.includes('*')) return value
+
+  const amount = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(amount)) return '—'
+
+  return new Intl.NumberFormat('zh-CN', {
+    style: 'currency',
+    currency: 'CNY',
+    maximumFractionDigits: 0,
+  }).format(amount)
 }
 
 export function dateTime(value) {

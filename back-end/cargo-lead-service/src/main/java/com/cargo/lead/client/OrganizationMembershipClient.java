@@ -5,6 +5,7 @@ import com.cargo.lead.config.LeadProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import com.cargo.lead.dto.OrganizationAbacContext;
 
 /** 组织服务客户端，用于校验线索负责人的有效成员关系。 */
 @Component
@@ -40,6 +41,16 @@ public class OrganizationMembershipClient {
                     "无法校验线索负责人，拒绝分配",
                     HttpStatus.SERVICE_UNAVAILABLE
             );
+        }
+    }
+
+    public OrganizationAbacContext getAbacContext(long tenantId, long userId) {
+        try {
+            OrganizationAbacContext context = client.get().uri(uri -> uri.path("/internal/organizations/users/{userId}/abac-context").queryParam("tenantId", tenantId).build(userId)).header("X-Internal-Token", properties.organizationInternalToken()).retrieve().body(OrganizationAbacContext.class);
+            if (context == null || context.organizationId() == null) throw new IllegalStateException();
+            return context;
+        } catch (Exception exception) {
+            throw new BusinessException("ORGANIZATION_SERVICE_UNAVAILABLE", "组织服务暂时不可用，请稍后重试", HttpStatus.SERVICE_UNAVAILABLE);
         }
     }
 

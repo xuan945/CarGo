@@ -1,6 +1,8 @@
 package com.cargo.auction.controller;
 
 import com.cargo.auction.config.AuctionProperties;
+import com.cargo.auction.client.OrganizationMembershipClient;
+import com.cargo.auction.client.PermissionClient;
 import com.cargo.auction.dto.AuctionPageResponse;
 import com.cargo.auction.dto.AuctionBidPageResponse;
 import com.cargo.auction.dto.AuctionResponse;
@@ -11,11 +13,14 @@ import com.cargo.auction.dto.PlaceBidRequest;
 import com.cargo.auction.dto.UpdateAuctionRequest;
 import com.cargo.auction.dto.VersionRequest;
 import com.cargo.auction.service.AuctionService;
+import com.cargo.auction.service.AuctionAbacResponseMapper;
 import com.cargo.auction.token.AccessTokenVerifier;
 import com.cargo.auction.token.AccessTokenVerifier.CurrentUser;
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.exception.BusinessException;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,16 +46,22 @@ public class AuctionController {
     private final AuctionService service;
     private final AccessTokenVerifier tokenVerifier;
     private final AuctionProperties properties;
+    private final PermissionClient permissionClient;
+    private final OrganizationMembershipClient organizationClient;
 
     /** 创建拍卖 HTTP 控制器。 */
     public AuctionController(
             AuctionService service,
             AccessTokenVerifier tokenVerifier,
-            AuctionProperties properties
+            AuctionProperties properties,
+            PermissionClient permissionClient,
+            OrganizationMembershipClient organizationClient
     ) {
         this.service = service;
         this.tokenVerifier = tokenVerifier;
         this.properties = properties;
+        this.permissionClient = permissionClient;
+        this.organizationClient = organizationClient;
     }
 
     /** 根据已发布二手车车源创建拍卖草稿。 */
@@ -128,13 +139,13 @@ public class AuctionController {
     public ApiResponse<AuctionResponse> detail(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
-            @PathVariable long auctionId
+            @PathVariable long auctionId,
+            HttpServletRequest request
     ) {
         CurrentUser user = tokenVerifier.verifyOptional(authorization);
-        return ApiResponse.success(
-                service.detail(user, auctionId),
-                resolveRequestId(requestId)
-        );
+        String resolvedRequestId = resolveRequestId(requestId);
+        AuctionResponse response = service.detail(user, auctionId);
+        return ApiResponse.success(mask(user, response, resolvedRequestId, request), resolvedRequestId);
     }
 
     /** 分页查询组织拍卖管理列表。 */
@@ -145,13 +156,21 @@ public class AuctionController {
             @RequestParam(required = false) Long organizationId,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int pageSize
+            @RequestParam(defaultValue = "20") int pageSize,
+            HttpServletRequest request
     ) {
         CurrentUser user = tokenVerifier.verifyOptional(authorization);
-        return ApiResponse.success(
-                service.list(user, organizationId, status, page, pageSize),
-                resolveRequestId(requestId)
+        String resolvedRequestId = resolveRequestId(requestId);
+        AuctionPageResponse result = service.list(user, organizationId, status, page, pageSize);
+        if (user == null || user.externalCustomer() || organizationId == null) {
+            return ApiResponse.success(result, resolvedRequestId);
+        }
+        List<com.cargo.auction.dto.AbacFieldMask> masks = masks(user, resolvedRequestId, request);
+        AuctionPageResponse masked = new AuctionPageResponse(
+                result.items().stream().map(item -> AuctionAbacResponseMapper.mask(item, masks)).toList(),
+                result.total(), result.page(), result.pageSize()
         );
+        return ApiResponse.success(masked, resolvedRequestId);
     }
 
     /** 使用用户和拍卖绑定的幂等键提交出价。 */
@@ -241,5 +260,31 @@ public class AuctionController {
     /** 优先使用调用方请求 ID，未传入时生成新值。 */
     private String resolveRequestId(String value) {
         return value == null || value.isBlank() ? UUID.randomUUID().toString() : value;
+    }
+
+    private AuctionResponse mask(
+            CurrentUser user,
+            AuctionResponse response,
+            String requestId,
+            HttpServletRequest request
+    ) {
+        if (user == null || user.externalCustomer()) {
+            return response;
+        }
+        return AuctionAbacResponseMapper.mask(response, masks(user, requestId, request));
+    }
+
+    private List<com.cargo.auction.dto.AbacFieldMask> masks(
+            CurrentUser user,
+            String requestId,
+            HttpServletRequest request
+    ) {
+        return permissionClient.resolveFieldMasks(
+                user,
+                organizationClient.getAbacContext(user.tenantId(), user.userId()),
+                requestId,
+                request.getRemoteAddr(),
+                request.getHeader("User-Agent")
+        );
     }
 }

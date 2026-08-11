@@ -14,7 +14,7 @@ import org.apache.ibatis.annotations.Update;
 public interface AbacPackageRepository {
     @Select("SELECT id,code,name,description,schema_snapshot_id schemaSnapshotId,status,version FROM abac_package WHERE tenant_id=#{tenantId} AND deleted_at IS NULL ORDER BY id")
     List<PackageRow> findPackages(long tenantId);
-    @Select("SELECT entity_id entityId,scope_type scopeType,user_field userField FROM abac_row_rule WHERE tenant_id=#{tenantId} AND package_id=#{packageId} ORDER BY id")
+    @Select("SELECT entity_id entityId,parent_mode parentMode,self_mode selfMode,child_mode childMode,ownership_field ownershipField FROM abac_row_rule WHERE tenant_id=#{tenantId} AND package_id=#{packageId} ORDER BY id")
     List<RowRule> findRows(@Param("tenantId") long tenantId, @Param("packageId") long packageId);
     @Select("SELECT entity_id entityId,trusted_network_only trustedNetworkOnly,time_ranges_json timeRangesJson,pc_only pcOnly,chromium_browser_only chromiumBrowserOnly FROM abac_column_policy WHERE tenant_id=#{tenantId} AND package_id=#{packageId} ORDER BY id")
     List<ColumnRule> findColumns(@Param("tenantId") long tenantId, @Param("packageId") long packageId);
@@ -44,16 +44,16 @@ public interface AbacPackageRepository {
     @Delete("DELETE FROM abac_row_rule WHERE tenant_id=#{tenantId} AND package_id=#{packageId}") void deleteRows(@Param("tenantId") long tenantId,@Param("packageId") long packageId);
     @Delete("DELETE FROM abac_column_policy WHERE tenant_id=#{tenantId} AND package_id=#{packageId}") void deleteColumns(@Param("tenantId") long tenantId,@Param("packageId") long packageId);
     @Delete("DELETE FROM abac_package_binding WHERE tenant_id=#{tenantId} AND package_id=#{packageId}") void deleteBindings(@Param("tenantId") long tenantId,@Param("packageId") long packageId);
-    @Insert("INSERT INTO abac_row_rule(tenant_id,package_id,entity_id,scope_type,user_field) VALUES(#{tenantId},#{packageId},#{entityId},#{scopeType},#{userField})") void insertRow(RowWrite row);
+    @Insert("INSERT INTO abac_row_rule(tenant_id,package_id,entity_id,parent_mode,self_mode,child_mode,ownership_field) VALUES(#{tenantId},#{packageId},#{entityId},#{parentMode},#{selfMode},#{childMode},#{ownershipField})") void insertRow(RowWrite row);
     @Insert("INSERT INTO abac_column_policy(tenant_id,package_id,entity_id,trusted_network_only,time_ranges_json,pc_only,chromium_browser_only) VALUES(#{tenantId},#{packageId},#{entityId},#{trustedNetworkOnly},#{timeRangesJson},#{pcOnly},#{chromiumBrowserOnly})") void insertColumn(ColumnWrite row);
     @Insert("INSERT INTO abac_package_binding(tenant_id,package_id,subject_type,subject_id,status) VALUES(#{tenantId},#{packageId},#{subjectType},#{subjectId},'ACTIVE')") void insertBinding(BindingWrite row);
     record PackageRow(long id,String code,String name,String description,String schemaSnapshotId,String status,long version) { }
-    record RowRule(long entityId,String scopeType,String userField) { }
+    record RowRule(long entityId,String parentMode,String selfMode,String childMode,String ownershipField) { }
     record ColumnRule(long entityId,boolean trustedNetworkOnly,String timeRangesJson,boolean pcOnly,boolean chromiumBrowserOnly) { }
     record Binding(String subjectType,long subjectId) { }
     record BindingOwner(long packageId,String packageName) { }
     class PackageWrite { public Long id; public long tenantId; public String code; public String name; public String description; public String schemaSnapshotId; public String status; public long version; }
-    record RowWrite(long tenantId,long packageId,long entityId,String scopeType,String userField) { }
+    record RowWrite(long tenantId,long packageId,long entityId,String parentMode,String selfMode,String childMode,String ownershipField) { }
     record ColumnWrite(long tenantId,long packageId,long entityId,boolean trustedNetworkOnly,String timeRangesJson,boolean pcOnly,boolean chromiumBrowserOnly) { }
     record BindingWrite(long tenantId,long packageId,String subjectType,long subjectId) { }
 }

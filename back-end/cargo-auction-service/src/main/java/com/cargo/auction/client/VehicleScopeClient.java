@@ -35,6 +35,22 @@ public class VehicleScopeClient {
         }
     }
 
+    /** 同步拍卖发布、下架和结拍后的二手车展示状态。 */
+    public void changeAuctionStatus(long vehicleId, long tenantId, String status) {
+        try {
+            client.post()
+                    .uri(uri -> uri.path("/internal/pre-owned-vehicles/{id}/auction-status")
+                            .queryParam("tenantId", tenantId)
+                            .queryParam("status", status)
+                            .build(vehicleId))
+                    .header("X-Internal-Token", properties.vehicleInternalToken())
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception exception) {
+            throw unavailable();
+        }
+    }
+
     private BusinessException unavailable() {
         return new BusinessException(
                 "PRE_OWNED_SCOPE_UNAVAILABLE",

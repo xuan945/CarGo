@@ -30,9 +30,6 @@ public class PermissionClient {
             Long resourceOrganizationId
     ) {
         boolean allowed = isAllowed(currentUser, action, resourceOrganizationId);
-        if (!allowed && action.startsWith("sales_lead:")) {
-            allowed = isAllowed(currentUser, "lead:" + action.substring("sales_lead:".length()), resourceOrganizationId);
-        }
         if (!allowed) {
             throw new BusinessException("PERMISSION_DENIED", "当前用户没有执行该操作的权限", HttpStatus.FORBIDDEN);
         }

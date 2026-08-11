@@ -95,13 +95,10 @@ public class PermissionPolicyController {
         return ApiResponse.success(result,resolve(requestId));
     }
 
-    /** 兼容早期目录中的 lead 资源编码，保持权限引擎本身不变。 */
+    /** 使用 sales_lead 资源编码校验线索候选人分配和跟进权限。 */
     private AuthorizationCheckResponse checkLeadPermission(long userId, long tenantId, String action, long organizationId) {
-        AuthorizationCheckResponse decision = authorizationService.check(new AuthorizationCheckRequest(
-                userId, tenantId, "sales_lead:" + action, "sales_lead", organizationId));
-        if (decision.allowed()) return decision;
         return authorizationService.check(new AuthorizationCheckRequest(
-                userId, tenantId, "lead:" + action, "lead", organizationId));
+                userId, tenantId, "sales_lead:" + action, "sales_lead", organizationId));
     }
 
     /** 获取租户可选平台资源、动作和 ABAC 元数据 */

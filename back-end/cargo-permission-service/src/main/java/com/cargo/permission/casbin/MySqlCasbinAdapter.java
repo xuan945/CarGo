@@ -41,13 +41,8 @@ public class MySqlCasbinAdapter implements Adapter {
             String tenant = String.valueOf(groupingRule.getTenantId());
             String user = user(groupingRule.getUserId());
             String role = role(groupingRule.getRoleId());
-            model.addPolicy("g", "g", List.of(
-                    user,
-                    role,
-                    domain(tenant, groupingRule.getOrganizationId())
-            ));
-
-            // 组织成员关系同时可用于租户级资源的角色判定
+            // RBAC 角色只在租户域生效，组织节点仅保存角色绑定的管理归属
+            // 组织树与业务数据范围由 ABAC 独立处理
             model.addPolicy("g", "g", List.of(user, role, domain(tenant, "TENANT")));
         }
     }

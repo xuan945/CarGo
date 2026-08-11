@@ -19,20 +19,81 @@ public interface PermissionConfigurationRepository {
     @Select("SELECT action_code actionCode,name,description,status FROM permission_action ORDER BY id")
     List<PermissionModelDocument.Action> findActions();
 
+    @Select("SELECT capability_code FROM permission_abac_capability WHERE capability_type=#{capabilityType} AND status='ACTIVE' ORDER BY sort_order,capability_code")
+    List<String> findActiveCapabilities(@Param("capabilityType") String capabilityType);
+
+    @Update("UPDATE permission_abac_capability SET status='DISABLED' WHERE capability_type=#{capabilityType}")
+    void disableCapabilities(@Param("capabilityType") String capabilityType);
+
+    @Insert("INSERT INTO permission_abac_capability(capability_code,capability_type,sort_order,status) VALUES(#{code},#{type},#{sortOrder},'ACTIVE') ON DUPLICATE KEY UPDATE capability_type=VALUES(capability_type),sort_order=VALUES(sort_order),status='ACTIVE'")
+    void upsertCapability(@Param("code") String code,@Param("type") String type,@Param("sortOrder") int sortOrder);
+
     @Select("SELECT resource_type resourceType,name,owner_service ownerService,description,abac_protected abacProtected,status FROM permission_resource ORDER BY id")
     List<ResourceRow> findResources();
 
     @Select("SELECT resource_type resourceType,action_code actionCode FROM permission_resource_action ORDER BY resource_type,action_code")
     List<ResourceActionRow> findResourceActions();
 
-    @Select("SELECT id,resource_type resourceType,owner_service ownerService,schema_name schemaName,table_name tableName,primary_key_field primaryKeyField,tenant_field tenantField,organization_field organizationField,user_fields_json userFieldsJson,tenant_visible tenantVisible,status FROM permission_abac_entity ORDER BY id")
+    @Select("""
+            SELECT entity.id,entity.resource_type resourceType,entity.owner_service ownerService,
+                   entity.schema_name schemaName,entity.table_name tableName,
+                   entity.primary_key_field primaryKeyField,entity.tenant_field tenantField,
+                   entity.organization_field organizationField,entity.user_fields_json userFieldsJson,
+                   COALESCE(snapshot_table.row_rule_visible,entity.row_rule_visible) rowRuleVisible,
+                   COALESCE(snapshot_table.column_rule_visible,entity.column_rule_visible) columnRuleVisible,
+                   entity.status
+            FROM permission_abac_entity entity
+            LEFT JOIN permission_schema_snapshot_table snapshot_table
+              ON snapshot_table.table_name=entity.table_name
+             AND snapshot_table.snapshot_id=(
+               SELECT snapshot.snapshot_id
+               FROM permission_schema_snapshot snapshot
+               ORDER BY snapshot.snapshot_version DESC
+               LIMIT 1
+             )
+            ORDER BY entity.id
+            """)
     List<EntityRow> findEntities();
 
-    @Select("SELECT id,entity_id entityId,field_name fieldName,data_type dataType,column_comment columnComment,primary_key_flag primaryKey,indexed_flag indexed,sensitive_flag AS `sensitive`,default_mask_strategy defaultMaskStrategy,tenant_visible tenantVisible FROM permission_abac_field ORDER BY entity_id,id")
+    @Select("SELECT id,entity_id entityId,field_name fieldName,data_type dataType,column_comment columnComment,primary_key_flag primaryKey,indexed_flag indexed,default_mask_strategy defaultMaskStrategy,tenant_visible tenantVisible FROM permission_abac_field ORDER BY entity_id,id")
     List<FieldRow> findFields();
 
-    @Select("SELECT id FROM permission_abac_entity WHERE tenant_visible=1 AND status='ACTIVE' ORDER BY id")
-    List<Long> findVisibleEntityIds();
+    @Select("""
+            SELECT entity.id
+            FROM permission_abac_entity entity
+            LEFT JOIN permission_schema_snapshot_table snapshot_table
+              ON snapshot_table.table_name=entity.table_name
+             AND snapshot_table.snapshot_id=(
+               SELECT snapshot.snapshot_id
+               FROM permission_schema_snapshot snapshot
+               ORDER BY snapshot.snapshot_version DESC
+               LIMIT 1
+             )
+            WHERE COALESCE(snapshot_table.row_rule_visible,entity.row_rule_visible)=1
+              AND entity.status='ACTIVE'
+              AND NOT EXISTS(
+                SELECT 1
+                FROM permission_abac_entity_relation relation
+                WHERE relation.child_table=entity.table_name AND relation.status='ACTIVE'
+              )
+            ORDER BY entity.id
+            """)
+    List<Long> findRowVisibleEntityIds();
+
+    @Select("SELECT field_name FROM permission_abac_field WHERE entity_id=#{entityId} ORDER BY id")
+    List<String> findEntityFieldNames(@Param("entityId") long entityId);
+
+    @Select("SELECT organization_field FROM permission_abac_entity WHERE id=#{entityId} AND status='ACTIVE'")
+    String findEntityOrganizationField(@Param("entityId") long entityId);
+
+    @Select("SELECT COUNT(*) FROM permission_abac_entity WHERE id=#{entityId} AND organization_field=#{fieldName} AND status='ACTIVE'")
+    int countOrganizationOwnershipField(@Param("entityId") long entityId,@Param("fieldName") String fieldName);
+
+    @Select("SELECT COUNT(*) FROM permission_abac_entity WHERE id=#{entityId} AND JSON_CONTAINS(user_fields_json,JSON_QUOTE(#{fieldName})) AND status='ACTIVE'")
+    int countUserOwnershipField(@Param("entityId") long entityId,@Param("fieldName") String fieldName);
+
+    @Select("SELECT id,parent_table parentTable,parent_field parentField,child_table childTable,child_field childField,status FROM permission_abac_entity_relation ORDER BY id")
+    List<RelationRow> findEntityRelations();
 
     @Delete("DELETE FROM permission_action")
     void deleteActions();
@@ -51,7 +112,8 @@ public interface PermissionConfigurationRepository {
 
     @Update("UPDATE permission_action SET status='DISABLED'") void disableActions();
     @Update("UPDATE permission_resource SET status='DISABLED'") void disableResources();
-    @Update("UPDATE permission_abac_entity SET status='DISABLED',tenant_visible=0") void disableEntities();
+    @Update("UPDATE permission_abac_entity SET status='DISABLED',row_rule_visible=0,column_rule_visible=0") void disableEntities();
+    @Update("UPDATE permission_abac_entity_relation SET status='DISABLED'") void disableEntityRelations();
     @Update("UPDATE permission_abac_field SET tenant_visible=0") void hideFields();
 
     @Insert("INSERT INTO permission_action(action_code,name,description,status) VALUES(#{actionCode},#{name},#{description},#{status}) ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),status=VALUES(status)")
@@ -63,17 +125,50 @@ public interface PermissionConfigurationRepository {
     @Insert("INSERT INTO permission_resource_action(resource_type,action_code) VALUES(#{resourceType},#{actionCode})")
     void insertResourceAction(@Param("resourceType") String resourceType, @Param("actionCode") String actionCode);
 
-    @Insert("INSERT INTO permission_abac_entity(resource_type,owner_service,schema_name,table_name,primary_key_field,tenant_field,organization_field,user_fields_json,tenant_visible,status) VALUES(#{resourceType},#{ownerService},#{schemaName},#{tableName},#{primaryKeyField},#{tenantField},#{organizationField},#{userFieldsJson},#{tenantVisible},#{status}) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),resource_type=VALUES(resource_type),owner_service=VALUES(owner_service),primary_key_field=VALUES(primary_key_field),tenant_field=VALUES(tenant_field),organization_field=VALUES(organization_field),user_fields_json=VALUES(user_fields_json),tenant_visible=VALUES(tenant_visible),status=VALUES(status)")
+    @Insert("INSERT INTO permission_abac_entity(resource_type,owner_service,schema_name,table_name,primary_key_field,tenant_field,organization_field,user_fields_json,row_rule_visible,column_rule_visible,status) VALUES(#{resourceType},#{ownerService},#{schemaName},#{tableName},#{primaryKeyField},#{tenantField},#{organizationField},#{userFieldsJson},#{rowRuleVisible},#{columnRuleVisible},#{status}) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),resource_type=VALUES(resource_type),owner_service=VALUES(owner_service),primary_key_field=VALUES(primary_key_field),tenant_field=VALUES(tenant_field),organization_field=VALUES(organization_field),user_fields_json=VALUES(user_fields_json),row_rule_visible=VALUES(row_rule_visible),column_rule_visible=VALUES(column_rule_visible),status=VALUES(status)")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     void insertEntity(EntityWrite row);
 
-    @Insert("INSERT INTO permission_abac_field(entity_id,field_name,data_type,column_comment,primary_key_flag,indexed_flag,sensitive_flag,default_mask_strategy,tenant_visible) VALUES(#{entityId},#{fieldName},#{dataType},#{columnComment},#{primaryKey},#{indexed},#{sensitive},#{defaultMaskStrategy},#{tenantVisible}) ON DUPLICATE KEY UPDATE data_type=VALUES(data_type),column_comment=VALUES(column_comment),primary_key_flag=VALUES(primary_key_flag),indexed_flag=VALUES(indexed_flag),sensitive_flag=VALUES(sensitive_flag),default_mask_strategy=VALUES(default_mask_strategy),tenant_visible=VALUES(tenant_visible)")
+    @Insert("INSERT INTO permission_abac_entity_relation(parent_table,parent_field,child_table,child_field,status) VALUES(#{parentTable},#{parentField},#{childTable},#{childField},#{status}) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),parent_table=VALUES(parent_table),parent_field=VALUES(parent_field),child_field=VALUES(child_field),status=VALUES(status)")
+    void insertEntityRelation(PermissionModelDocument.EntityRelation relation);
+
+    @Insert("INSERT INTO permission_abac_field(entity_id,field_name,data_type,column_comment,primary_key_flag,indexed_flag,default_mask_strategy,tenant_visible) VALUES(#{entityId},#{fieldName},#{dataType},#{columnComment},#{primaryKey},#{indexed},#{defaultMaskStrategy},#{tenantVisible}) ON DUPLICATE KEY UPDATE data_type=VALUES(data_type),column_comment=VALUES(column_comment),primary_key_flag=VALUES(primary_key_flag),indexed_flag=VALUES(indexed_flag),default_mask_strategy=VALUES(default_mask_strategy),tenant_visible=VALUES(tenant_visible)")
     void insertField(FieldWrite row);
 
-    @Select("SELECT COUNT(*) FROM tenant_role_binding b JOIN role_permission p ON p.tenant_id=b.tenant_id AND p.role_id=b.role_id JOIN role r ON r.id=b.role_id AND r.status='ACTIVE' AND r.deleted_at IS NULL WHERE b.tenant_id=#{tenantId} AND b.user_id=#{userId} AND b.status='ACTIVE' AND (b.organization_id=#{organizationId} OR b.organization_id=0) AND p.resource_type=#{resourceType} AND p.action_code=#{actionCode}")
+    @Select("SELECT COUNT(*) FROM tenant_role_binding b JOIN role_permission p ON p.tenant_id=b.tenant_id AND p.role_id=b.role_id JOIN role r ON r.id=b.role_id AND r.status='ACTIVE' AND r.deleted_at IS NULL WHERE b.tenant_id=#{tenantId} AND b.user_id=#{userId} AND b.status='ACTIVE' AND p.resource_type=#{resourceType} AND p.action_code=#{actionCode}")
     int countAllowed(@Param("tenantId") long tenantId, @Param("userId") long userId,
-                     @Param("organizationId") long organizationId, @Param("resourceType") String resourceType,
-                     @Param("actionCode") String actionCode);
+                     @Param("resourceType") String resourceType,@Param("actionCode") String actionCode);
+
+    @Select("""
+            SELECT DISTINCT membership.user_id
+            FROM organization_user_membership membership
+            JOIN user_account userAccount
+              ON userAccount.id = membership.user_id
+             AND userAccount.status = 'ACTIVE'
+             AND userAccount.deleted_at IS NULL
+            JOIN tenant_role_binding binding
+              ON binding.tenant_id = membership.tenant_id
+             AND binding.user_id = membership.user_id
+             AND binding.status = 'ACTIVE'
+            JOIN role permissionRole
+              ON permissionRole.id = binding.role_id
+             AND permissionRole.status = 'ACTIVE'
+             AND permissionRole.deleted_at IS NULL
+            JOIN role_permission permission
+              ON permission.tenant_id = binding.tenant_id
+             AND permission.role_id = binding.role_id
+             AND permission.resource_type = 'sales_lead'
+             AND permission.action_code = 'ASSIGN'
+            WHERE membership.tenant_id = #{tenantId}
+              AND membership.organization_id = #{organizationId}
+              AND membership.status = 'ACTIVE'
+              AND membership.deleted_at IS NULL
+            ORDER BY membership.user_id
+            """)
+    List<Long> findActiveLeadAssigneeUserIds(
+            @Param("tenantId") long tenantId,
+            @Param("organizationId") long organizationId
+    );
 
     @Select("SELECT COUNT(*) FROM tenant_role_binding b JOIN role r ON r.id=b.role_id WHERE b.tenant_id=#{tenantId} AND b.user_id=#{userId} AND b.status='ACTIVE' AND r.code='TENANT_SUPER_ADMIN' AND r.status='ACTIVE' AND r.deleted_at IS NULL")
     int countTenantAdministrator(@Param("tenantId") long tenantId, @Param("userId") long userId);
@@ -156,7 +251,33 @@ public interface PermissionConfigurationRepository {
     @Select("SELECT COUNT(*) FROM permission_resource WHERE resource_type=#{resourceType} AND status='ACTIVE' AND abac_protected=1")
     int countAbacEnabledResource(@Param("resourceType") String resourceType);
 
-    @Select("SELECT e.id,e.tenant_field tenantField,e.organization_field organizationField,r.scope_type rowScope,r.user_field userField FROM permission_abac_entity e JOIN permission_resource resource ON resource.resource_type=e.resource_type AND resource.status='ACTIVE' AND resource.abac_protected=1 JOIN abac_row_rule r ON r.entity_id=e.id AND r.tenant_id=#{tenantId} WHERE e.resource_type=#{resourceType} AND e.status='ACTIVE' AND r.package_id=#{packageId} LIMIT 1")
+    @Select("""
+            SELECT resolved.id,resolved.tenantField,resolved.organizationField,
+                   resolved.parentMode,resolved.selfMode,resolved.childMode,resolved.ownershipField,resolved.parentTable,resolved.parentField,
+                   resolved.childTable,resolved.childField
+            FROM (
+              SELECT e.id,e.tenant_field tenantField,e.organization_field organizationField,
+                     r.parent_mode parentMode,r.self_mode selfMode,r.child_mode childMode,r.ownership_field ownershipField,NULL parentTable,NULL parentField,
+                     NULL childTable,NULL childField,0 priority
+              FROM permission_abac_entity e
+              JOIN abac_row_rule r ON r.entity_id=e.id AND r.tenant_id=#{tenantId}
+              WHERE e.resource_type=#{resourceType} AND e.status='ACTIVE' AND r.package_id=#{packageId}
+              UNION ALL
+              SELECT parent.id,parent.tenant_field,parent.organization_field,
+                     r.parent_mode,r.self_mode,r.child_mode,r.ownership_field,relation.parent_table,relation.parent_field,
+                     relation.child_table,relation.child_field,1 priority
+              FROM permission_abac_entity child
+              JOIN permission_abac_entity_relation relation
+                ON relation.child_table=child.table_name AND relation.status='ACTIVE'
+              JOIN permission_abac_entity parent
+                ON parent.table_name=relation.parent_table AND parent.status='ACTIVE'
+              JOIN abac_row_rule r
+                ON r.entity_id=parent.id AND r.tenant_id=#{tenantId} AND r.package_id=#{packageId}
+              WHERE child.resource_type=#{resourceType} AND child.status='ACTIVE'
+            ) resolved
+            ORDER BY resolved.priority
+            LIMIT 1
+            """)
     Optional<ResolvedRow> findResolvedRow(@Param("tenantId") long tenantId, @Param("packageId") long packageId,
                                           @Param("resourceType") String resourceType);
 
@@ -193,16 +314,19 @@ public interface PermissionConfigurationRepository {
     record ResourceActionRow(String resourceType, String actionCode) { }
     record EntityRow(long id, String resourceType, String ownerService, String schemaName, String tableName,
                      String primaryKeyField, String tenantField, String organizationField, String userFieldsJson,
-                     boolean tenantVisible, String status) { }
+                     boolean rowRuleVisible, boolean columnRuleVisible, String status) { }
+    record RelationRow(long id,String parentTable,String parentField,String childTable,String childField,String status) { }
     record FieldRow(long id, long entityId, String fieldName, String dataType, String columnComment,
-                    boolean primaryKey, boolean indexed, boolean sensitive, String defaultMaskStrategy,
+                    boolean primaryKey, boolean indexed, String defaultMaskStrategy,
                     boolean tenantVisible) { }
-    class EntityWrite { public Long id; public String resourceType; public String ownerService; public String schemaName; public String tableName; public String primaryKeyField; public String tenantField; public String organizationField; public String userFieldsJson; public boolean tenantVisible; public String status; }
+    class EntityWrite { public Long id; public String resourceType; public String ownerService; public String schemaName; public String tableName; public String primaryKeyField; public String tenantField; public String organizationField; public String userFieldsJson; public boolean rowRuleVisible; public boolean columnRuleVisible; public String status; }
     record FieldWrite(long entityId, String fieldName, String dataType, String columnComment, boolean primaryKey,
-                      boolean indexed, boolean sensitive, String defaultMaskStrategy, boolean tenantVisible) { }
+                      boolean indexed, String defaultMaskStrategy, boolean tenantVisible) { }
     class BindingWrite { public Long id; public long tenantId; public long userId; public long organizationId; public long roleId; }
     record PermissionPair(String resourceType, String actionCode) { }
-    record ResolvedRow(long id, String tenantField, String organizationField, String rowScope, String userField) { }
+    record ResolvedRow(long id, String tenantField, String organizationField, String parentMode, String selfMode,
+                       String childMode, String ownershipField,String parentTable,String parentField,
+                       String childTable,String childField) { }
     record ResolvedColumn(String fieldName,String maskStrategy,boolean trustedNetworkOnly,String timeRangesJson,
                           boolean pcOnly,boolean chromiumBrowserOnly) { }
 }

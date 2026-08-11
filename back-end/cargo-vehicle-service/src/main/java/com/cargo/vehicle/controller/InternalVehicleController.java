@@ -9,8 +9,10 @@ import com.cargo.vehicle.repository.VehicleRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -83,6 +85,29 @@ public class InternalVehicleController {
                         HttpStatus.NOT_FOUND
                 ));
         return new PreOwnedScope(vehicle.getId(), vehicle.getTenantId(), vehicle.getOrganizationId());
+    }
+
+    /** 受信拍卖服务同步二手车在拍卖期间的展示状态。 */
+    @PostMapping("/pre-owned-vehicles/{id}/auction-status")
+    public void changePreOwnedAuctionStatus(
+            @RequestHeader("X-Internal-Token") String token,
+            @PathVariable long id,
+            @RequestParam long tenantId,
+            @RequestParam String status
+    ) {
+        verifyToken(token);
+        int changed = "AUCTIONING".equals(status)
+                ? preOwnedVehicleRepository.markAuctioning(id, tenantId)
+                : "PUBLISHED".equals(status)
+                ? preOwnedVehicleRepository.restorePublishedAfterAuction(id, tenantId)
+                : 0;
+        if (changed != 1) {
+            throw new BusinessException(
+                    "PRE_OWNED_AUCTION_STATUS_CONFLICT",
+                    "二手车当前状态不允许切换拍卖状态",
+                    HttpStatus.CONFLICT
+            );
+        }
     }
 
     /** 校验受信服务令牌。 */

@@ -12,7 +12,7 @@ import jakarta.validation.constraints.NotNull;
  * - tenantId：当前用户所属租户 ID。
  * - action：独立动作编码，例如 UPDATE。
  * - resourceType：资源类型，例如 organization。
- * - resourceOrganizationId：资源所属组织；租户级操作时为 null。
+ * - resourceOrganizationId：兼容旧调用保留的资源组织标识，不参与 RBAC 决策。
  */
 public record AuthorizationCheckRequest(
         @NotNull Long userId,

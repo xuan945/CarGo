@@ -55,6 +55,15 @@ CREATE TABLE IF NOT EXISTS permission_resource_action (
   KEY idx_permission_resource_action_code (action_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS permission_abac_capability (
+  capability_code VARCHAR(40) NOT NULL,
+  capability_type VARCHAR(20) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+  PRIMARY KEY (capability_code),
+  KEY idx_abac_capability_type (capability_type, status, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS permission_outbox_event (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   event_id VARCHAR(64) NOT NULL,

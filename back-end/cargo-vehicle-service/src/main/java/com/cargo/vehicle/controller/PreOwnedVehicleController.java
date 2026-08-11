@@ -46,7 +46,9 @@ public class PreOwnedVehicleController {
             CurrentUser user = accessTokenVerifier.verify(authorization);
             String resolvedRequestId = requestId(requestId);
             AbacDataScope scope = vehicleAccessService.requireScope(user, "pre_owned_vehicle:read", "pre_owned_vehicle", organizationId, resolvedRequestId, request.getRemoteAddr(), request.getHeader("User-Agent"));
-            var result = vehicleService.listByOrganizations(user.tenantId(), scope.organizationIds(), status, page, pageSize);
+            var result = vehicleService.listByOrganizations(
+                    user.tenantId(), scope.organizationIds(),
+                    status, page, pageSize);
             return ApiResponse.success(new VehiclePageResponse<>(result.items().stream().map(item -> AbacResponseMapper.preOwned(item, scope)).toList(), result.total(), result.page(), result.pageSize()), resolvedRequestId);
         }
         return ApiResponse.success(vehicleService.listPublished(brand, page, pageSize), requestId(requestId));
@@ -81,7 +83,7 @@ public class PreOwnedVehicleController {
             return ApiResponse.success(vehicleService.getPublished(id), requestId(requestId));
         }
         CurrentUser user = accessTokenVerifier.verify(authorization);
-        PreOwnedVehicle vehicle = requireAuthorizedVehicle(user, id, "pre_owned_vehicle:read");
+        PreOwnedVehicle vehicle = vehicleService.get(user.tenantId(), id);
         AbacDataScope scope = vehicleAccessService.requireScope(user, "pre_owned_vehicle:read", "pre_owned_vehicle", vehicle.getOrganizationId(), requestId(requestId), request.getRemoteAddr(), request.getHeader("User-Agent"));
         var detail = vehicleService.managementDetail(user.tenantId(), id);
         return ApiResponse.success(AbacResponseMapper.addMasked(
@@ -91,6 +93,7 @@ public class PreOwnedVehicleController {
                 scope
         ), requestId(requestId));
     }
+
 
     /**
      * 覆盖当前内嵌检测报告

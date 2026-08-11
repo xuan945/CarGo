@@ -21,8 +21,27 @@ public interface FlashSaleRepository {
     Optional<FlashSaleCampaign> findCampaign(long id);
     @Select("SELECT id,tenant_id tenantId,organization_id organizationId,vehicle_id vehicleId,title,fixed_price fixedPrice,total_stock totalStock,sold_stock soldStock,start_at startAt,end_at endAt,status,version,created_by createdBy FROM flash_sale_campaign WHERE status='PUBLISHED' AND end_at>CURRENT_TIMESTAMP(3) ORDER BY start_at,id LIMIT 100")
     List<FlashSaleCampaign> findActiveCampaigns();
-    @Select("SELECT id,tenant_id tenantId,organization_id organizationId,vehicle_id vehicleId,title,fixed_price fixedPrice,total_stock totalStock,sold_stock soldStock,start_at startAt,end_at endAt,status,version,created_by createdBy FROM flash_sale_campaign WHERE tenant_id=#{tenantId} AND organization_id=#{organizationId} ORDER BY id DESC LIMIT #{limit} OFFSET #{offset}")
-    List<FlashSaleCampaign> listManaged(@Param("tenantId") long tenantId,@Param("organizationId") long organizationId,@Param("limit") int limit,@Param("offset") int offset);
+    @Select("""
+            <script>
+            SELECT id, tenant_id tenantId, organization_id organizationId, vehicle_id vehicleId,
+                   title, fixed_price fixedPrice, total_stock totalStock, sold_stock soldStock,
+                   start_at startAt, end_at endAt, status, version, created_by createdBy
+            FROM flash_sale_campaign
+            WHERE tenant_id = #{tenantId}
+              AND organization_id IN
+              <foreach collection="organizationIds" item="organizationId" open="(" separator="," close=")">
+                #{organizationId}
+              </foreach>
+            ORDER BY id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<FlashSaleCampaign> listManaged(
+            @Param("tenantId") long tenantId,
+            @Param("organizationIds") List<Long> organizationIds,
+            @Param("limit") int limit,
+            @Param("offset") int offset
+    );
     @Update("UPDATE flash_sale_campaign SET title=#{title},fixed_price=#{fixedPrice},total_stock=#{totalStock},start_at=#{startAt},end_at=#{endAt},version=version+1 WHERE id=#{id} AND tenant_id=#{tenantId} AND status='DRAFT' AND sold_stock=0 AND version=#{version}")
     int updateDraft(FlashSaleCampaign campaign);
     @Update("UPDATE flash_sale_campaign SET status='PUBLISHED',version=version+1 WHERE id=#{id} AND tenant_id=#{tenantId} AND status='DRAFT' AND version=#{version}")

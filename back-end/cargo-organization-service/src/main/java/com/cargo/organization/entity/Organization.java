@@ -12,7 +12,7 @@ package com.cargo.organization.entity;
  * - parentId：父组织 ID，对应 organization.parent_id；根组织为 null。
  * - path：物化路径，对应 organization.path，例如 /1/5/。
  * - orgType：组织类型，对应 organization.org_type。
- *   枚举值：GROUP（集团）、REGION（区域）、SUBSIDIARY（子公司）、STORE（门店）。
+ *   枚举值：CLUSTER（集团）、REGION（区域）、SUBSIDIARY（子公司）、STORE（门店）、GROUP（组）。
  * - storeBusinessType：门店业务类型，对应 organization.store_business_type。
  *   枚举值：NEW_CAR（新车门店）、PRE_OWNED（二手车门店）；非 STORE 为 null。
  * - name：组织名称，对应 organization.name。

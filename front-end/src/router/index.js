@@ -24,18 +24,18 @@ const routes = [
   {
     path: '/dealer', component: () => import('@/layouts/AdminLayout.vue'), meta: { requiresAuth: true, appDomain: 'dealer' },
     children: [
-      { path: '', component: () => import('@/views/dealer/DealerLandingView.vue'), meta: { title: '管理后台', requiresAuth: true, appDomain: 'dealer', requiredPermissions: [] } },
+      { path: '', redirect: '/dealer/organizations' },
       { path: 'organizations', component: () => import('@/views/dealer/OrganizationView.vue'), meta: { title: '组织与成员', requiresAuth: true, appDomain: 'dealer', requiredPermissions: ['organization:read'] } },
-      { path: 'vehicles', component: () => import('@/views/dealer/ResourceManagerView.vue'), props: { kind: 'vehicle' }, meta: { title: '新车管理', requiresAuth: true, appDomain: 'dealer', requiredPermissions: ['vehicle:read'] } },
-      { path: 'pre-owned-vehicles', component: () => import('@/views/dealer/ResourceManagerView.vue'), props: { kind: 'preowned' }, meta: { title: '二手车管理', requiresAuth: true, appDomain: 'dealer', requiredPermissions: ['pre_owned_vehicle:read'] } },
-      { path: 'leads', component: () => import('@/views/dealer/LeadManagerView.vue'), meta: { title: '线索管理', requiresAuth: true, appDomain: 'dealer', requiredPermissions: ['sales_lead:read'] } },
-      { path: 'auctions', component: () => import('@/views/dealer/AuctionManagerView.vue'), meta: { title: '拍卖管理', requiresAuth: true, appDomain: 'dealer', requiredPermissions: ['auction:read'] } },
-      { path: 'flash-sales', component: () => import('@/views/dealer/FlashSaleManagerView.vue'), meta: { title: '新车秒杀管理', requiresAuth: true, appDomain: 'dealer', requiredPermissions: ['flash_sale:read'] } },
+      { path: 'vehicles', component: () => import('@/views/dealer/ResourceManagerView.vue'), props: { kind: 'vehicle' }, meta: { title: '新车管理', requiresAuth: true, appDomain: 'dealer', normalTenantOnly: true, requiredPermissions: ['vehicle:read'] } },
+      { path: 'pre-owned-vehicles', component: () => import('@/views/dealer/ResourceManagerView.vue'), props: { kind: 'preowned' }, meta: { title: '二手车管理', requiresAuth: true, appDomain: 'dealer', normalTenantOnly: true, requiredPermissions: ['pre_owned_vehicle:read'] } },
+      { path: 'leads', component: () => import('@/views/dealer/LeadManagerView.vue'), meta: { title: '线索管理', requiresAuth: true, appDomain: 'dealer', normalTenantOnly: true, requiredPermissions: ['sales_lead:read'] } },
+      { path: 'auctions', component: () => import('@/views/dealer/AuctionManagerView.vue'), meta: { title: '拍卖管理', requiresAuth: true, appDomain: 'dealer', normalTenantOnly: true, requiredPermissions: ['auction:read'] } },
+      { path: 'flash-sales', component: () => import('@/views/dealer/FlashSaleManagerView.vue'), meta: { title: '新车秒杀管理', requiresAuth: true, appDomain: 'dealer', normalTenantOnly: true, requiredPermissions: ['flash_sale:read'] } },
       { path: 'permissions', redirect: '/dealer/permissions/roles' },
-      { path: 'permissions/roles', component: () => import('@/views/dealer/PermissionCenterView.vue'), props: { section: 'roles' }, meta: { title: '角色绑定', requiresAuth: true, appDomain: 'dealer', tenantAdmin: true, normalTenantOnly: true, requiredPermissions: ['permission:manage'] } },
-      { path: 'permissions/rbac', component: () => import('@/views/dealer/PermissionCenterView.vue'), props: { section: 'rbac' }, meta: { title: 'RBAC 权限策略', requiresAuth: true, appDomain: 'dealer', tenantAdmin: true, normalTenantOnly: true, requiredPermissions: ['permission:manage'] } },
-      { path: 'permissions/abac', component: () => import('@/views/dealer/PermissionCenterView.vue'), props: { section: 'abac' }, meta: { title: 'ABAC 权限包', requiresAuth: true, appDomain: 'dealer', tenantAdmin: true, normalTenantOnly: true, requiredPermissions: ['permission:manage'] } },
-      { path: 'permissions/sensitive-fields', component: () => import('@/views/dealer/PermissionCenterView.vue'), props: { section: 'sensitive' }, meta: { title: '敏感字段配置', requiresAuth: true, appDomain: 'dealer', tenantAdmin: true, normalTenantOnly: true, requiredPermissions: ['permission:manage'] } },
+      { path: 'permissions/roles', component: () => import('@/views/dealer/PermissionCenterView.vue'), props: { section: 'roles' }, meta: { title: '角色绑定', requiresAuth: true, appDomain: 'dealer', tenantAdmin: true, normalTenantOnly: true } },
+      { path: 'permissions/rbac', component: () => import('@/views/dealer/PermissionCenterView.vue'), props: { section: 'rbac' }, meta: { title: 'RBAC 权限策略', requiresAuth: true, appDomain: 'dealer', tenantAdmin: true, normalTenantOnly: true } },
+      { path: 'permissions/abac', component: () => import('@/views/dealer/PermissionCenterView.vue'), props: { section: 'abac' }, meta: { title: 'ABAC 权限包', requiresAuth: true, appDomain: 'dealer', tenantAdmin: true, normalTenantOnly: true } },
+      { path: 'permissions/sensitive-fields', component: () => import('@/views/dealer/PermissionCenterView.vue'), props: { section: 'sensitive' }, meta: { title: '敏感字段配置', requiresAuth: true, appDomain: 'dealer', tenantAdmin: true, normalTenantOnly: true } },
     ],
   },
   {
@@ -47,6 +47,7 @@ const routes = [
       { path: 'business-modeler/actions', component: () => import('@/views/platform/BusinessModelerView.vue'), props: { section: 'actions' }, meta: { title: '动作类型', requiresAuth: true, appDomain: 'platform', platformAdmin: true, platformOverviewOnly: true, requiredPermissions: ['business_model:manage'] } },
       { path: 'business-modeler/resources', component: () => import('@/views/platform/BusinessModelerView.vue'), props: { section: 'resources' }, meta: { title: '资源类型', requiresAuth: true, appDomain: 'platform', platformAdmin: true, platformOverviewOnly: true, requiredPermissions: ['business_model:manage'] } },
       { path: 'business-modeler/abac-entities', component: () => import('@/views/platform/BusinessModelerView.vue'), props: { section: 'entities' }, meta: { title: 'ABAC 实体字段', requiresAuth: true, appDomain: 'platform', platformAdmin: true, platformOverviewOnly: true, requiredPermissions: ['business_model:manage'] } },
+      { path: 'business-modeler/abac-relations', component: () => import('@/views/platform/BusinessModelerView.vue'), props: { section: 'relations' }, meta: { title: 'ABAC 父子实体', requiresAuth: true, appDomain: 'platform', platformAdmin: true, platformOverviewOnly: true, requiredPermissions: ['business_model:manage'] } },
       { path: 'business-modeler/abac-capabilities', component: () => import('@/views/platform/BusinessModelerView.vue'), props: { section: 'capabilities' }, meta: { title: 'ABAC 控制组件', requiresAuth: true, appDomain: 'platform', platformAdmin: true, platformOverviewOnly: true, requiredPermissions: ['business_model:manage'] } },
     ],
   },
@@ -69,9 +70,9 @@ router.beforeEach(async (to) => {
       if (!organization.contexts.length) await organization.load()
       const contextIsValid = organization.contexts.some((item) => String(item.id) === String(organization.selectedId))
       if (!contextIsValid) organization.select(organization.contexts[0]?.id || (auth.isPlatformAdmin ? organization.tree[0]?.id : ''))
-      const organizationId = Number(organization.selectedId)
-      if (!Number.isInteger(organizationId) || organizationId <= 0) return '/403'
-      const checks = await Promise.all(requiredPermissions.map((code) => permissionApi.checkCurrent(code, organizationId)))
+      const checks = await Promise.all(
+        requiredPermissions.map((code) => permissionApi.checkCurrent(code)),
+      )
       if (!checks.every((result) => result?.allowed === true)) return '/403'
     } catch (error) {
       notifyError(error)

@@ -104,7 +104,6 @@ public class VehicleController {
         }
         CurrentUser user = accessTokenVerifier.verify(authorization);
         Vehicle vehicle = vehicleService.get(user.tenantId(), id);
-        vehicleAccessService.requireTarget(user, "vehicle:read", "vehicle", vehicle.getOrganizationId(), requestId(requestId));
         AbacDataScope scope = vehicleAccessService.requireScope(user, "vehicle:read", "vehicle", vehicle.getOrganizationId(), requestId(requestId), request.getRemoteAddr(), request.getHeader("User-Agent"));
         return ApiResponse.success(AbacResponseMapper.vehicle(vehicle, scope), requestId(requestId));
     }

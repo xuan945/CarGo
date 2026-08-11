@@ -19,7 +19,7 @@ public record SchemaScanResponse(
         List<Table> tables
 ) {
     /** 单张表的字段展示数据，不对应数据库表 */
-    public record Table(String tableName, boolean tenantVisible, List<Field> fields) { }
+    public record Table(String tableName, boolean rowRuleVisible, boolean columnRuleVisible, List<Field> fields) { }
 
     /** 单个字段展示数据，敏感级别仅允许 NO_MASKING、PARTIAL_MASKING、FULL_MASKING */
     public record Field(String fieldName, String sensitivityLevel) { }

@@ -16,12 +16,12 @@ public interface SalesLeadRepository {
     @Insert("""
             INSERT INTO sales_lead (
                 tenant_id, organization_id, vehicle_id, vehicle_type, lead_type,
-                contact_name_ciphertext, mobile_ciphertext, mobile_hash,
-                appointment_at, status
+                contact_name, mobile,
+                appointment_at, assignee_user_id, status
             ) VALUES (
                 #{tenantId}, #{organizationId}, #{vehicleId}, #{vehicleType}, #{leadType},
-                #{contactNameCiphertext}, #{mobileCiphertext}, #{mobileHash},
-                #{appointmentAt}, 'NEW'
+                #{contactName}, #{mobile},
+                #{appointmentAt}, #{assigneeUserId}, 'NEW'
             )
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
@@ -34,9 +34,8 @@ public interface SalesLeadRepository {
                    vehicle_id AS vehicleId,
                    vehicle_type AS vehicleType,
                    lead_type AS leadType,
-                   contact_name_ciphertext AS contactNameCiphertext,
-                   mobile_ciphertext AS mobileCiphertext,
-                   mobile_hash AS mobileHash,
+                   contact_name AS contactName,
+                   mobile,
                    appointment_at AS appointmentAt,
                    assignee_user_id AS assigneeUserId,
                    status,
@@ -47,49 +46,94 @@ public interface SalesLeadRepository {
     Optional<SalesLead> find(@Param("id") long id, @Param("tenantId") long tenantId);
 
     @Select("""
+            <script>
             SELECT id,
                    tenant_id AS tenantId,
                    organization_id AS organizationId,
                    vehicle_id AS vehicleId,
                    vehicle_type AS vehicleType,
                    lead_type AS leadType,
-                   contact_name_ciphertext AS contactNameCiphertext,
-                   mobile_ciphertext AS mobileCiphertext,
-                   mobile_hash AS mobileHash,
+                   contact_name AS contactName,
+                   mobile,
                    appointment_at AS appointmentAt,
                    assignee_user_id AS assigneeUserId,
                    status,
                    version
             FROM sales_lead
             WHERE tenant_id = #{tenantId}
-              AND organization_id = #{organizationId}
+              AND organization_id IN
+              <foreach collection="organizationIds" item="organizationId" open="(" separator="," close=")">
+                #{organizationId}
+              </foreach>
               AND (#{status} IS NULL OR status = #{status})
-              AND (#{assigneeUserId} IS NULL OR assignee_user_id = #{assigneeUserId})
+              <if test="userField != null and userRestrictedOrganizationIds != null and !userRestrictedOrganizationIds.isEmpty()">
+                AND (
+                  organization_id NOT IN
+                  <foreach collection="userRestrictedOrganizationIds" item="organizationId" open="(" separator="," close=")">
+                    #{organizationId}
+                  </foreach>
+                  OR
+                  <choose>
+                    <when test="userField == 'assignee_user_id'">
+                      assignee_user_id = #{scopedUserId}
+                    </when>
+                    <otherwise>
+                      1 = 0
+                    </otherwise>
+                  </choose>
+                )
+              </if>
             ORDER BY id DESC
             LIMIT #{limit} OFFSET #{offset}
+            </script>
             """)
     List<SalesLead> list(
             @Param("tenantId") long tenantId,
-            @Param("organizationId") long organizationId,
+            @Param("organizationIds") List<Long> organizationIds,
+            @Param("userRestrictedOrganizationIds") List<Long> userRestrictedOrganizationIds,
             @Param("status") String status,
-            @Param("assigneeUserId") Long assigneeUserId,
+            @Param("userField") String userField,
+            @Param("scopedUserId") Long scopedUserId,
             @Param("limit") int limit,
             @Param("offset") int offset
     );
 
     @Select("""
+            <script>
             SELECT COUNT(1)
             FROM sales_lead
             WHERE tenant_id = #{tenantId}
-              AND organization_id = #{organizationId}
+              AND organization_id IN
+              <foreach collection="organizationIds" item="organizationId" open="(" separator="," close=")">
+                #{organizationId}
+              </foreach>
               AND (#{status} IS NULL OR status = #{status})
-              AND (#{assigneeUserId} IS NULL OR assignee_user_id = #{assigneeUserId})
+              <if test="userField != null and userRestrictedOrganizationIds != null and !userRestrictedOrganizationIds.isEmpty()">
+                AND (
+                  organization_id NOT IN
+                  <foreach collection="userRestrictedOrganizationIds" item="organizationId" open="(" separator="," close=")">
+                    #{organizationId}
+                  </foreach>
+                  OR
+                  <choose>
+                    <when test="userField == 'assignee_user_id'">
+                      assignee_user_id = #{scopedUserId}
+                    </when>
+                    <otherwise>
+                      1 = 0
+                    </otherwise>
+                  </choose>
+                )
+              </if>
+            </script>
             """)
     long count(
             @Param("tenantId") long tenantId,
-            @Param("organizationId") long organizationId,
+            @Param("organizationIds") List<Long> organizationIds,
+            @Param("userRestrictedOrganizationIds") List<Long> userRestrictedOrganizationIds,
             @Param("status") String status,
-            @Param("assigneeUserId") Long assigneeUserId
+            @Param("userField") String userField,
+            @Param("scopedUserId") Long scopedUserId
     );
 
     @Update("""

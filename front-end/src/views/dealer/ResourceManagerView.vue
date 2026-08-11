@@ -227,7 +227,7 @@ onMounted(async () => {
       <el-select v-model="filters.status" clearable placeholder="全部状态" @change="load"
         ><el-option label="草稿" value="DRAFT" /><el-option
           label="已发布"
-          value="PUBLISHED" /></el-select
+          value="PUBLISHED" /><el-option v-if="isUsed" label="拍卖中" value="AUCTIONING" /></el-select
       ><span class="muted">共 {{ data.total }} 条</span>
     </div>
     <el-table v-loading="loading" :data="data.items"
@@ -254,7 +254,7 @@ onMounted(async () => {
         ></el-table-column
       ><el-table-column prop="status" label="状态" width="120"
         ><template #default="{ row }"
-          ><el-tag effect="plain">{{ row.status || 'PUBLISHED' }}</el-tag></template
+          ><el-tag :type="row.status === 'AUCTIONING' ? 'warning' : undefined" effect="plain">{{ row.status === 'AUCTIONING' ? '拍卖中' : row.status || 'PUBLISHED' }}</el-tag></template
         ></el-table-column
       ><el-table-column label="操作" width="280"
         ><template #default="{ row }"

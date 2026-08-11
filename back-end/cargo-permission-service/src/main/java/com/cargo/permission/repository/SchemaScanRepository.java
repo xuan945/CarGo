@@ -14,7 +14,7 @@ public interface SchemaScanRepository {
     @Insert("INSERT INTO permission_schema_snapshot(snapshot_id, snapshot_version, default_sensitivity_level, table_count, field_count) VALUES(#{snapshotId}, #{snapshotVersion}, #{defaultSensitivityLevel}, #{tableCount}, #{fieldCount})")
     void createSnapshot(Snapshot snapshot);
 
-    @Insert("INSERT INTO permission_schema_snapshot_table(snapshot_id, table_name, tenant_visible) VALUES(#{snapshotId}, #{tableName}, #{tenantVisible})")
+    @Insert("INSERT INTO permission_schema_snapshot_table(snapshot_id,table_name,row_rule_visible,column_rule_visible) VALUES(#{snapshotId},#{tableName},#{rowRuleVisible},#{columnRuleVisible})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     void createTable(SnapshotTable table);
 
@@ -24,7 +24,7 @@ public interface SchemaScanRepository {
     @Select("SELECT snapshot_id AS snapshotId, snapshot_version AS snapshotVersion, default_sensitivity_level AS defaultSensitivityLevel, table_count AS tableCount, field_count AS fieldCount, created_at AS createdAt FROM permission_schema_snapshot WHERE snapshot_id=#{snapshotId}")
     Snapshot findSnapshot(@Param("snapshotId") String snapshotId);
 
-    @Select("SELECT t.table_name AS tableName, t.tenant_visible AS tenantVisible, f.field_name AS fieldName, f.sensitivity_level AS sensitivityLevel FROM permission_schema_snapshot_table t JOIN permission_schema_snapshot_field f ON f.snapshot_table_id=t.id WHERE t.snapshot_id=#{snapshotId} ORDER BY t.table_name, f.field_name")
+    @Select("SELECT t.table_name tableName,t.row_rule_visible rowRuleVisible,t.column_rule_visible columnRuleVisible,f.field_name fieldName,f.sensitivity_level sensitivityLevel FROM permission_schema_snapshot_table t JOIN permission_schema_snapshot_field f ON f.snapshot_table_id=t.id WHERE t.snapshot_id=#{snapshotId} ORDER BY t.table_name,f.field_name")
     List<SnapshotField> findFields(@Param("snapshotId") String snapshotId);
 
     @Select("SELECT snapshot_id AS snapshotId, snapshot_version AS snapshotVersion, default_sensitivity_level AS defaultSensitivityLevel, table_count AS tableCount, field_count AS fieldCount, created_at AS createdAt FROM permission_schema_snapshot ORDER BY snapshot_version DESC LIMIT #{limit}")
@@ -61,29 +61,35 @@ public interface SchemaScanRepository {
         private Long id;
         private String snapshotId;
         private String tableName;
-        private boolean tenantVisible;
+        private boolean rowRuleVisible;
+        private boolean columnRuleVisible;
         public Long getId() { return id; }
         public void setId(Long value) { id = value; }
         public String getSnapshotId() { return snapshotId; }
         public void setSnapshotId(String value) { snapshotId = value; }
         public String getTableName() { return tableName; }
         public void setTableName(String value) { tableName = value; }
-        public boolean isTenantVisible() { return tenantVisible; }
-        public void setTenantVisible(boolean value) { tenantVisible = value; }
+        public boolean isRowRuleVisible() { return rowRuleVisible; }
+        public void setRowRuleVisible(boolean value) { rowRuleVisible = value; }
+        public boolean isColumnRuleVisible() { return columnRuleVisible; }
+        public void setColumnRuleVisible(boolean value) { columnRuleVisible = value; }
     }
 
     class SnapshotField {
         private Long snapshotTableId;
         private String tableName;
-        private boolean tenantVisible;
+        private boolean rowRuleVisible;
+        private boolean columnRuleVisible;
         private String fieldName;
         private String sensitivityLevel;
         public Long getSnapshotTableId() { return snapshotTableId; }
         public void setSnapshotTableId(Long value) { snapshotTableId = value; }
         public String getTableName() { return tableName; }
         public void setTableName(String value) { tableName = value; }
-        public boolean isTenantVisible() { return tenantVisible; }
-        public void setTenantVisible(boolean value) { tenantVisible = value; }
+        public boolean isRowRuleVisible() { return rowRuleVisible; }
+        public void setRowRuleVisible(boolean value) { rowRuleVisible = value; }
+        public boolean isColumnRuleVisible() { return columnRuleVisible; }
+        public void setColumnRuleVisible(boolean value) { columnRuleVisible = value; }
         public String getFieldName() { return fieldName; }
         public void setFieldName(String value) { fieldName = value; }
         public String getSensitivityLevel() { return sensitivityLevel; }

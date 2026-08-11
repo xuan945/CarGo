@@ -11,7 +11,6 @@ import com.cargo.lead.dto.LeadDetailResponse;
 import com.cargo.lead.dto.LeadPageResponse;
 import com.cargo.lead.dto.LeadResponse;
 import com.cargo.lead.entity.SalesLead;
-import com.cargo.lead.privacy.ContactPrivacyService;
 import com.cargo.lead.repository.SalesLeadRepository;
 import com.cargo.lead.service.LeadService;
 import java.util.List;
@@ -23,7 +22,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 线索业务实现，保护联系方式并维护分配、跟进状态和审计。 */
+/** 线索业务实现，维护明文联系方式、分配、跟进状态和审计。 */
 @Service
 public class LeadServiceImpl implements LeadService {
     private static final Set<String> LEAD_TYPES = Set.of("INQUIRY", "TEST_DRIVE");
@@ -41,7 +40,6 @@ public class LeadServiceImpl implements LeadService {
     private final VehicleScopeClient vehicleScopeClient;
     private final OrganizationMembershipClient organizationMembershipClient;
     private final PermissionClient permissionClient;
-    private final ContactPrivacyService privacyService;
     private final SalesLeadRepository repository;
 
     /** 创建线索业务服务。 */
@@ -49,13 +47,11 @@ public class LeadServiceImpl implements LeadService {
             VehicleScopeClient vehicleScopeClient,
             OrganizationMembershipClient organizationMembershipClient,
             PermissionClient permissionClient,
-            ContactPrivacyService privacyService,
             SalesLeadRepository repository
     ) {
         this.vehicleScopeClient = vehicleScopeClient;
         this.organizationMembershipClient = organizationMembershipClient;
         this.permissionClient = permissionClient;
-        this.privacyService = privacyService;
         this.repository = repository;
     }
 
@@ -83,14 +79,26 @@ public class LeadServiceImpl implements LeadService {
         lead.setVehicleId(scope.vehicleId());
         lead.setVehicleType(vehicleType);
         lead.setLeadType(leadType);
-        lead.setContactNameCiphertext(privacyService.encrypt(request.contactName().trim()));
-        lead.setMobileCiphertext(privacyService.encrypt(mobile));
-        lead.setMobileHash(privacyService.mobileHash(mobile));
+        lead.setContactName(request.contactName().trim());
+        lead.setMobile(mobile);
         lead.setAppointmentAt(request.appointmentAt());
+        lead.setAssigneeUserId(resolveDefaultAssignee(scope.tenantId(), scope.organizationId()));
         repository.create(lead);
         lead.setStatus("NEW");
         lead.setVersion(0L);
         return toResponse(lead);
+    }
+
+    /**
+     * 选择车辆所属组织中编号最小的可分配用户
+     * 权限中心已联合有效成员、角色绑定和 sales_lead:assign 授权筛选候选人
+     */
+    private Long resolveDefaultAssignee(long tenantId, long organizationId) {
+        return permissionClient.findLeadAssigneeUserIds(tenantId, organizationId)
+                .stream()
+                .filter(userId -> userId != null && userId > 0)
+                .findFirst()
+                .orElse(null);
     }
 
     /** 返回线索所属组织，供控制器构造权限决策请求。 */
@@ -107,11 +115,13 @@ public class LeadServiceImpl implements LeadService {
             long tenantId,
             long viewerUserId,
             long id,
+            String userField,
+            Long scopedUserId,
             boolean mayManageAnyLead
     ) {
         SalesLead lead = repository.find(id, tenantId).orElseThrow(this::notFound);
-        requireRelationship(lead, viewerUserId, mayManageAnyLead);
-        return toDetail(lead, viewerUserId, mayManageAnyLead);
+        requireUserScope(lead, userField, scopedUserId);
+        return toDetail(lead, mayManageAnyLead);
     }
 
     /** 分页查询指定组织的线索。 */
@@ -119,27 +129,39 @@ public class LeadServiceImpl implements LeadService {
     public LeadPageResponse list(
             long tenantId,
             long viewerUserId,
-            long organizationId,
+            List<Long> organizationIds,
+            List<Long> userRestrictedOrganizationIds,
             String status,
             int page,
             int pageSize,
+            String userField,
+            Long scopedUserId,
             boolean mayManageAnyLead
     ) {
         int normalizedPage = Math.max(page, 1);
         int normalizedPageSize = Math.min(Math.max(pageSize, 1), 100);
         String normalizedStatus = normalizeOptionalStatus(status);
-        Long assigneeFilter = mayManageAnyLead ? null : viewerUserId;
+        String normalizedUserField = normalizeUserField(userField);
         List<LeadDetailResponse> items = repository.list(
                         tenantId,
-                        organizationId,
+                        organizationIds,
+                        userRestrictedOrganizationIds,
                         normalizedStatus,
-                        assigneeFilter,
+                        normalizedUserField,
+                        scopedUserId,
                         normalizedPageSize,
                         (normalizedPage - 1) * normalizedPageSize
                 ).stream()
-                .map(lead -> toDetail(lead, viewerUserId, mayManageAnyLead))
+                .map(lead -> toDetail(lead, mayManageAnyLead))
                 .toList();
-        long total = repository.count(tenantId, organizationId, normalizedStatus, assigneeFilter);
+        long total = repository.count(
+                tenantId,
+                organizationIds,
+                userRestrictedOrganizationIds,
+                normalizedStatus,
+                normalizedUserField,
+                scopedUserId
+        );
         return new LeadPageResponse(items, total, normalizedPage, normalizedPageSize);
     }
 
@@ -170,7 +192,7 @@ public class LeadServiceImpl implements LeadService {
         }
         repository.audit(tenantId, actorUserId, id, "ASSIGN", requestId);
         repository.createAuditOutbox(UUID.randomUUID().toString(), tenantId, actorUserId, id, "ASSIGN", requestId);
-        return detail(tenantId, actorUserId, id, true);
+        return detail(tenantId, actorUserId, id, null, null, true);
     }
 
     /** 记录跟进备注并按状态机流转线索。 */
@@ -182,9 +204,12 @@ public class LeadServiceImpl implements LeadService {
             long id,
             String requestId,
             FollowLeadRequest request,
+            String userField,
+            Long scopedUserId,
             boolean mayManageAnyLead
     ) {
         SalesLead lead = repository.find(id, tenantId).orElseThrow(this::notFound);
+        requireUserScope(lead, userField, scopedUserId);
         boolean currentAssignee = lead.getAssigneeUserId() != null
                 && lead.getAssigneeUserId().equals(actorUserId);
         if (!currentAssignee && !mayManageAnyLead) {
@@ -216,29 +241,19 @@ public class LeadServiceImpl implements LeadService {
 
     private LeadDetailResponse toDetail(
             SalesLead lead,
-            long viewerUserId,
-            boolean mayViewAllContacts
+            boolean mayManageAnyLead
     ) {
-        boolean currentAssignee = lead.getAssigneeUserId() != null
-                && lead.getAssigneeUserId().equals(viewerUserId);
-        boolean revealContact = currentAssignee || mayViewAllContacts;
-        String contactName = revealContact
-                ? privacyService.decrypt(lead.getContactNameCiphertext())
-                : "***";
-        String mobile = revealContact
-                ? privacyService.decrypt(lead.getMobileCiphertext())
-                : "*******";
         return new LeadDetailResponse(
                 lead.getId(),
                 lead.getVehicleId(),
                 lead.getVehicleType(),
                 lead.getOrganizationId(),
                 lead.getLeadType(),
-                contactName,
-                mobile,
+                lead.getContactName(),
+                lead.getMobile(),
                 lead.getStatus(),
                 lead.getAssigneeUserId(),
-                mayViewAllContacts,
+                mayManageAnyLead,
                 lead.getAppointmentAt(),
                 lead.getVersion()
         );
@@ -248,16 +263,36 @@ public class LeadServiceImpl implements LeadService {
         return STATUS_TRANSITIONS.getOrDefault(fromStatus, Set.of()).contains(toStatus);
     }
 
-    private void requireRelationship(SalesLead lead, long viewerUserId, boolean mayManageAnyLead) {
-        boolean currentAssignee = lead.getAssigneeUserId() != null
-                && lead.getAssigneeUserId().equals(viewerUserId);
-        if (!currentAssignee && !mayManageAnyLead) {
+    private void requireUserScope(SalesLead lead, String userField, Long scopedUserId) {
+        String normalizedUserField = normalizeUserField(userField);
+        if (normalizedUserField == null) {
+            return;
+        }
+        boolean matches = "assignee_user_id".equals(normalizedUserField)
+                && scopedUserId != null
+                && scopedUserId.equals(lead.getAssigneeUserId());
+        if (!matches) {
             throw new BusinessException(
-                    "LEAD_NOT_ASSIGNED",
-                    "线索未分配给当前用户",
+                    "POLICY_DENIED",
+                    "当前线索不符合权限包配置的用户级归属条件",
                     HttpStatus.FORBIDDEN
             );
         }
+    }
+
+    private String normalizeUserField(String userField) {
+        if (userField == null || userField.isBlank()) {
+            return null;
+        }
+        String normalized = userField.trim().toLowerCase(Locale.ROOT);
+        if (!"assignee_user_id".equals(normalized)) {
+            throw new BusinessException(
+                    "UNSUPPORTED_ABAC_USER_FIELD",
+                    "权限包选择的线索用户归属字段不受当前服务支持",
+                    HttpStatus.FORBIDDEN
+            );
+        }
+        return normalized;
     }
 
     private String normalizeOptionalStatus(String status) {

@@ -14,8 +14,8 @@ import org.springframework.stereotype.Service;
 /**
  * 车辆 RBAC 与 ABAC 联合授权服务
  *
- * RBAC 在用户实际加入的组织上校验动作，ABAC 再将可访问行限制为当前组织、
- * 后代组织或整个租户。所有组织集合均从组织服务读取。
+ * RBAC 仅校验当前租户角色动作，ABAC 再按数据行角度解析同组织、祖先、
+ * 后代组织以及固定关联用户范围。所有组织集合均从组织服务读取。
  */
 @Service
 public class VehicleAccessServiceImpl implements VehicleAccessService {
@@ -50,10 +50,6 @@ public class VehicleAccessServiceImpl implements VehicleAccessService {
                 user.tenantId(),
                 user.userId()
         );
-        if (requestedOrganizationId != null
-                && !requestedOrganizationId.equals(context.organizationId())) {
-            throw denied();
-        }
 
         PermissionClient.Decision rbacDecision = permissionClient.require(
                 user,
@@ -61,14 +57,31 @@ public class VehicleAccessServiceImpl implements VehicleAccessService {
                 resourceType,
                 context.organizationId()
         );
+        AbacDataScope scope;
         if ("PLATFORM_SUPER_ADMIN".equals(rbacDecision.reason())) {
-            return new AbacDataScope(
+            scope = new AbacDataScope(
                     "TENANT",
                     safe(context.tenantOrganizationIds()),
+                    null,
+                    null,
                     List.of()
             );
+        } else {
+            scope = permissionClient.resolveDataScope(
+                    user,
+                    resourceType,
+                    context,
+                    requestId,
+                    clientIp,
+                    userAgent
+            );
         }
-        return permissionClient.resolveDataScope(user, resourceType, context, requestId, clientIp, userAgent);
+
+        // 详情目标可位于当前组织的下级；必须按 ABAC 已解析范围校验，而非直接组织相等
+        if (requestedOrganizationId != null && !scope.organizationIds().contains(requestedOrganizationId)) {
+            throw denied();
+        }
+        return scope;
     }
 
     /** 校验目标车辆是否位于 RBAC 与 ABAC 共同允许的组织范围内。 */

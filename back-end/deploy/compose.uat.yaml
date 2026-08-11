@@ -29,7 +29,7 @@ services:
     restart: unless-stopped
     environment:
       SERVER_PORT: 8101
-      CARGO_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+      CARGO_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
       CARGO_DB_USERNAME: ${MYSQL_USER}
       CARGO_DB_PASSWORD: ${MYSQL_PASSWORD}
       CARGO_DB_INIT_MODE: always
@@ -60,7 +60,7 @@ services:
     restart: unless-stopped
     environment:
       SERVER_PORT: 8103
-      CARGO_PERMISSION_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+      CARGO_PERMISSION_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
       CARGO_DB_USERNAME: ${MYSQL_USER}
       CARGO_DB_PASSWORD: ${MYSQL_PASSWORD}
       CARGO_PERMISSION_DB_INIT_MODE: always
@@ -107,7 +107,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       TZ: UTC
-    command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--default-time-zone=+00:00"]
+    command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--default-time-zone=+08:00"]
     ports:
       - "3306:3306"
     volumes:

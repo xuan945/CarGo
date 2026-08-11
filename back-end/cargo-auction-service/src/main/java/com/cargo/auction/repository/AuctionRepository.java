@@ -52,33 +52,43 @@ public interface AuctionRepository {
     Optional<Auction> findManaged(@Param("id") long id, @Param("tenantId") long tenantId);
 
     @Select("""
+            <script>
             SELECT 
             """ + COLUMNS + """
             FROM auction
             WHERE tenant_id = #{tenantId}
-              AND organization_id = #{organizationId}
+              AND organization_id IN
+              <foreach collection="organizationIds" item="organizationId" open="(" separator="," close=")">
+                #{organizationId}
+              </foreach>
               AND (#{status} IS NULL OR status = #{status} OR (#{status} = 'ENDED' AND status IN ('SETTLING','SUCCESS','FAILED','CANCELLED')))
             ORDER BY id DESC
             LIMIT #{limit} OFFSET #{offset}
+            </script>
             """)
     List<Auction> list(
             @Param("tenantId") long tenantId,
-            @Param("organizationId") long organizationId,
+            @Param("organizationIds") List<Long> organizationIds,
             @Param("status") String status,
             @Param("limit") int limit,
             @Param("offset") int offset
     );
 
     @Select("""
+            <script>
             SELECT COUNT(1)
             FROM auction
             WHERE tenant_id = #{tenantId}
-              AND organization_id = #{organizationId}
+              AND organization_id IN
+              <foreach collection="organizationIds" item="organizationId" open="(" separator="," close=")">
+                #{organizationId}
+              </foreach>
               AND (#{status} IS NULL OR status = #{status} OR (#{status} = 'ENDED' AND status IN ('SETTLING','SUCCESS','FAILED','CANCELLED')))
+            </script>
             """)
     long count(
             @Param("tenantId") long tenantId,
-            @Param("organizationId") long organizationId,
+            @Param("organizationIds") List<Long> organizationIds,
             @Param("status") String status
     );
 

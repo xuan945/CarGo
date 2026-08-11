@@ -137,7 +137,7 @@ onMounted(loadTenants)
       <p class="eyebrow">将自动完成</p>
       <ol>
         <li><span>1</span><div><b>创建租户</b><small>状态从 PROVISIONING 变为 ACTIVE</small></div></li>
-        <li><span>2</span><div><b>创建根组织</b><small>以租户名称创建 GROUP 节点</small></div></li>
+        <li><span>2</span><div><b>创建根组织</b><small>以租户名称创建 CLUSTER 集团节点</small></div></li>
         <li><span>3</span><div><b>引用已有管理员账号</b><small>将账号加入新租户</small></div></li>
         <li><span>4</span><div><b>绑定平台级租户管理员角色</b><small>账号成为根组织的启用成员</small></div></li>
       </ol>

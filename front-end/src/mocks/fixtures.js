@@ -19,7 +19,7 @@ export const auctions = [
   { id: 303, auctionNo: 'A20260806001', preOwnedVehicleId: 203, organizationId: 11, auctionType: 'ENGLISH', startingPrice: 132000, minIncrement: 2000, currentPrice: 132000, startAt: new Date(now+26*3600000).toISOString(), endAt: new Date(now+27*3600000).toISOString(), extensionThresholdSeconds: 60, extensionSeconds: 180, status: 'SCHEDULED', bidVersion: 0, version: 2, leading: false },
 ]
 export const organizationTree = [
-  { id: 10, name: '华南汽车集团', orgType: 'GROUP', status: 'ACTIVE', version: 6, children: [
+  { id: 10, name: '华南汽车集团', orgType: 'CLUSTER', status: 'ACTIVE', version: 6, children: [
     { id: 11, name: '深圳南山门店', orgType: 'STORE', status: 'ACTIVE', version: 3, children: [] },
     { id: 12, name: '广州天河门店', orgType: 'STORE', status: 'ACTIVE', version: 2, children: [] },
   ] },
@@ -37,5 +37,5 @@ export const leads = [
 export const catalogResources = [
   { name:'新车',code:'vehicle',actions:[{name:'读取',code:'vehicle:read',riskLevel:'低'},{name:'创建',code:'vehicle:create',riskLevel:'中'},{name:'审核',code:'vehicle:review',riskLevel:'高'}],fields:[{name:'成本价',code:'costPrice',sensitivity:'机密',maskRule:'REMOVE'}],relations:[{source:'organization',type:'OWNS',target:'vehicle'}],mappings:[{method:'GET',path:'/vehicles',route:'/vehicles'}] },
   { name:'二手车车源',code:'preowned',actions:[{name:'读取',code:'preowned:read',riskLevel:'低'},{name:'更新',code:'preowned:update',riskLevel:'高'}],fields:[{name:'VIN',code:'vin',sensitivity:'敏感',maskRule:'PARTIAL'}],relations:[{source:'organization',type:'OWNS',target:'preowned'}],mappings:[{method:'GET',path:'/pre-owned-vehicles',route:'/pre-owned-vehicles'}] },
-  { name:'销售线索',code:'lead',actions:[{name:'读取',code:'lead:read',riskLevel:'中'},{name:'分配',code:'lead:assign',riskLevel:'高'}],fields:[{name:'手机号',code:'phone',sensitivity:'敏感',maskRule:'PHONE'}],relations:[{source:'member',type:'ASSIGNED_TO',target:'lead'}],mappings:[{method:'GET',path:'/leads',route:'/dealer/leads'}] },
+  { name:'销售线索',code:'sales_lead',actions:[{name:'读取',code:'sales_lead:read',riskLevel:'中'},{name:'分配',code:'sales_lead:assign',riskLevel:'高'}],fields:[{name:'手机号',code:'phone',sensitivity:'敏感',maskRule:'PHONE'}],relations:[{source:'member',type:'ASSIGNED_TO',target:'sales_lead'}],mappings:[{method:'GET',path:'/leads',route:'/dealer/leads'}] },
 ]

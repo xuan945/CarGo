@@ -14,6 +14,7 @@ import com.cargo.permission.service.SchemaScanService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,7 +85,7 @@ public class SchemaScanServiceImpl implements SchemaScanService {
                         """, String.class, schemaName, tableName).stream()
                         .map(fieldName -> new SchemaScanResponse.Field(fieldName, latestDefaultSensitivityLevel()))
                         .toList();
-                tables.add(new SchemaScanResponse.Table(tableName, true, fields));
+                tables.add(new SchemaScanResponse.Table(tableName, false, false, fields));
             }
         } catch (Exception exception) {
             throw new BusinessException(
@@ -126,7 +127,8 @@ public class SchemaScanServiceImpl implements SchemaScanService {
             SchemaScanRepository.SnapshotTable snapshotTable = new SchemaScanRepository.SnapshotTable();
             snapshotTable.setSnapshotId(scanId);
             snapshotTable.setTableName(table.tableName().trim());
-            snapshotTable.setTenantVisible(table.tenantVisible());
+            snapshotTable.setRowRuleVisible(table.rowRuleVisible());
+            snapshotTable.setColumnRuleVisible(table.columnRuleVisible());
             scanRepository.createTable(snapshotTable);
             for (SaveSchemaSnapshotRequest.Field field : table.fields()) {
                 SnapshotField snapshotField = new SnapshotField();
@@ -142,40 +144,53 @@ public class SchemaScanServiceImpl implements SchemaScanService {
         return get(scanId, auditContext);
     }
 
-    /** 将已确认快照中已登记的业务资源投影为租户可选择的 ABAC 实体与字段。 */
+    /** 将已确认快照中平台开放的全部表投影为租户可选择的 ABAC 实体与字段。 */
     private void synchronizeAbacCatalog(List<SaveSchemaSnapshotRequest.Table> tables) {
-        Map<String, SaveSchemaSnapshotRequest.Table> tablesByName = new LinkedHashMap<>();
-        for (SaveSchemaSnapshotRequest.Table table : tables) {
-            tablesByName.put(table.tableName().trim(), table);
+        String schemaName = currentSchemaName();
+        Map<String, PermissionConfigurationRepository.ResourceRow> resourcesByTable = new LinkedHashMap<>();
+        for (PermissionConfigurationRepository.ResourceRow resource : configurationRepository.findResources()) {
+            resourcesByTable.put(resource.resourceType(), resource);
+        }
+        PermissionConfigurationRepository.ResourceRow flashSale = resourcesByTable.get("flash_sale");
+        if (flashSale != null) {
+            resourcesByTable.put("flash_sale_campaign", flashSale);
+        }
+        Set<String> existingEntityTables = new HashSet<>();
+        for (PermissionConfigurationRepository.EntityRow entity : configurationRepository.findEntities()) {
+            existingEntityTables.add(entity.tableName());
         }
 
-        String schemaName = currentSchemaName();
-        for (PermissionConfigurationRepository.ResourceRow resource : configurationRepository.findResources()) {
-            SaveSchemaSnapshotRequest.Table table = tablesByName.get(resource.resourceType());
-            if (table == null || !table.tenantVisible()) {
+        for (SaveSchemaSnapshotRequest.Table table : tables) {
+            String tableName = table.tableName().trim();
+            if (!table.rowRuleVisible() && !table.columnRuleVisible()
+                    && !existingEntityTables.contains(tableName)) {
                 continue;
             }
             List<String> fieldNames = table.fields().stream()
                     .map(field -> field.fieldName().trim())
                     .toList();
-            // 当前运行时 ABAC 必须能直接按租户字段隔离，不投影只能通过关联表取得租户的实体
-            if (!fieldNames.contains("id") || !fieldNames.contains("tenant_id")) {
+            if (fieldNames.isEmpty()) {
                 continue;
             }
 
+            boolean hasTenantField = fieldNames.contains("tenant_id");
+            String primaryKeyField = fieldNames.contains("id") ? "id" : fieldNames.get(0);
+            PermissionConfigurationRepository.ResourceRow resource = resourcesByTable.get(tableName);
             List<String> userFields = fieldNames.stream()
                     .filter(field -> field.equals("user_id") || field.endsWith("_user_id"))
                     .toList();
             PermissionConfigurationRepository.EntityWrite entity = new PermissionConfigurationRepository.EntityWrite();
-            entity.resourceType = resource.resourceType();
-            entity.ownerService = resource.ownerService();
+            // 资源登记只服务于运行时接口鉴权，不限制平台管理员向租户开放表元数据
+            entity.resourceType = resource == null ? tableName : resource.resourceType();
+            entity.ownerService = resource == null ? "database" : resource.ownerService();
             entity.schemaName = schemaName;
-            entity.tableName = table.tableName().trim();
-            entity.primaryKeyField = "id";
-            entity.tenantField = "tenant_id";
+            entity.tableName = tableName;
+            entity.primaryKeyField = primaryKeyField;
+            entity.tenantField = hasTenantField ? "tenant_id" : primaryKeyField;
             entity.organizationField = fieldNames.contains("organization_id") ? "organization_id" : null;
             entity.userFieldsJson = writeJson(userFields);
-            entity.tenantVisible = true;
+            entity.rowRuleVisible = table.rowRuleVisible();
+            entity.columnRuleVisible = table.columnRuleVisible();
             entity.status = "ACTIVE";
             configurationRepository.insertEntity(entity);
 
@@ -189,7 +204,6 @@ public class SchemaScanServiceImpl implements SchemaScanService {
                         null,
                         "id".equals(fieldName),
                         "id".equals(fieldName),
-                        !"NO_MASKING".equals(sensitivity),
                         maskStrategy(sensitivity),
                         true
                 ));
@@ -284,14 +298,21 @@ public class SchemaScanServiceImpl implements SchemaScanService {
     /** 按表名聚合数据库中已确认的字段快照 */
     private List<SchemaScanResponse.Table> groupFields(List<SnapshotField> fields) {
         Map<String, List<SchemaScanResponse.Field>> grouped = new LinkedHashMap<>();
-        Map<String, Boolean> visibility = new LinkedHashMap<>();
+        Map<String, Boolean> rowVisibility = new LinkedHashMap<>();
+        Map<String, Boolean> columnVisibility = new LinkedHashMap<>();
         for (SnapshotField field : fields) {
             grouped.computeIfAbsent(field.getTableName(), ignored -> new ArrayList<>())
                     .add(new SchemaScanResponse.Field(field.getFieldName(), field.getSensitivityLevel()));
-            visibility.put(field.getTableName(), field.isTenantVisible());
+            rowVisibility.put(field.getTableName(), field.isRowRuleVisible());
+            columnVisibility.put(field.getTableName(), field.isColumnRuleVisible());
         }
         return grouped.entrySet().stream()
-                .map(entry -> new SchemaScanResponse.Table(entry.getKey(), visibility.getOrDefault(entry.getKey(), false), entry.getValue()))
+                .map(entry -> new SchemaScanResponse.Table(
+                        entry.getKey(),
+                        rowVisibility.getOrDefault(entry.getKey(), false),
+                        columnVisibility.getOrDefault(entry.getKey(), false),
+                        entry.getValue()
+                ))
                 .toList();
     }
 

@@ -14,6 +14,8 @@ import java.util.List;
 public record AbacDataScope(
         String rowScope,
         List<Long> organizationIds,
+        String userField,
+        Long userId,
         List<FieldMask> fieldMasks
 ) {
     /** 字段遮蔽指令，不对应数据库表。 */

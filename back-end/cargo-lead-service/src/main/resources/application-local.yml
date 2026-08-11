@@ -1,0 +1,7 @@
+# 本地联调时启用：SPRING_PROFILES_ACTIVE=local
+# 主配置仍以远程 UAT 地址为默认值，环境变量可继续覆盖
+cargo:
+  lead:
+    vehicle-base-url: http://127.0.0.1:8104
+    organization-base-url: http://127.0.0.1:8102
+    permission-base-url: http://127.0.0.1:8103

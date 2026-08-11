@@ -13,7 +13,9 @@ import java.util.List;
 public record PermissionModelDocument(
         List<@Valid Action> actions,
         List<@Valid Resource> resources,
-        List<@Valid Entity> entities
+        List<@Valid Entity> entities,
+        List<@Valid EntityRelation> entityRelations,
+        @Valid AbacCapabilities abacCapabilities
 ) {
     public record Action(@NotBlank String actionCode, @NotBlank String name, String description, @NotBlank String status) { }
     public record Resource(@NotBlank String resourceType, @NotBlank String name, @NotBlank String ownerService,
@@ -22,8 +24,14 @@ public record PermissionModelDocument(
     public record Entity(Long id, @NotBlank String resourceType, @NotBlank String ownerService,
                          @NotBlank String schemaName, @NotBlank String tableName, @NotBlank String primaryKeyField,
                          @NotBlank String tenantField, String organizationField, List<String> userFields,
-                         boolean tenantVisible, @NotBlank String status, List<@Valid Field> fields) { }
+                         boolean rowRuleVisible, boolean columnRuleVisible, @NotBlank String status,
+                         List<@Valid Field> fields) { }
+    public record EntityRelation(Long id, @NotBlank String parentTable, @NotBlank String parentField,
+                                 @NotBlank String childTable, @NotBlank String childField,
+                                 @NotBlank String status) { }
     public record Field(Long id, @NotBlank String fieldName, @NotBlank String dataType, String columnComment,
-                        boolean primaryKey, boolean indexed, boolean sensitive, @NotBlank String defaultMaskStrategy,
+                        boolean primaryKey, boolean indexed, @NotBlank String defaultMaskStrategy,
                         boolean tenantVisible) { }
+    public record AbacCapabilities(List<@NotBlank String> rowOptions,
+                                   List<@NotBlank String> columnConditions) { }
 }

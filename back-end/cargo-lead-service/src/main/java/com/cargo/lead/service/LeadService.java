@@ -4,6 +4,7 @@ import com.cargo.lead.dto.AssignLeadRequest;
 import com.cargo.lead.dto.CreateLeadRequest;
 import com.cargo.lead.dto.FollowLeadRequest;
 import com.cargo.lead.dto.LeadDetailResponse;
+import java.util.List;
 import com.cargo.lead.dto.LeadPageResponse;
 import com.cargo.lead.dto.LeadResponse;
 
@@ -13,15 +14,25 @@ public interface LeadService {
 
     long organizationId(long tenantId, long id);
 
-    LeadDetailResponse detail(long tenantId, long viewerUserId, long id, boolean mayManageAnyLead);
+    LeadDetailResponse detail(
+            long tenantId,
+            long viewerUserId,
+            long id,
+            String userField,
+            Long scopedUserId,
+            boolean mayManageAnyLead
+    );
 
     LeadPageResponse list(
             long tenantId,
             long viewerUserId,
-            long organizationId,
+            List<Long> organizationIds,
+            List<Long> userRestrictedOrganizationIds,
             String status,
             int page,
             int pageSize,
+            String userField,
+            Long scopedUserId,
             boolean mayManageAnyLead
     );
 
@@ -39,6 +50,8 @@ public interface LeadService {
             long id,
             String requestId,
             FollowLeadRequest request,
+            String userField,
+            Long scopedUserId,
             boolean mayManageAnyLead
     );
 }

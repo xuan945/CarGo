@@ -2,6 +2,7 @@ package com.cargo.permission.service;
 
 import com.cargo.permission.dto.AuthorizationCheckRequest;
 import com.cargo.permission.dto.AuthorizationCheckResponse;
+import java.util.List;
 
 /**
  * 授权决策业务接口。
@@ -10,4 +11,6 @@ import com.cargo.permission.dto.AuthorizationCheckResponse;
  */
 public interface AuthorizationService {
     AuthorizationCheckResponse check(AuthorizationCheckRequest request);
+
+    List<Long> findLeadAssigneeUserIds(long tenantId, long organizationId);
 }

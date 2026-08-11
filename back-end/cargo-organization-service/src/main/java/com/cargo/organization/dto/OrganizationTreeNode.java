@@ -11,7 +11,7 @@ import java.util.List;
  * - id：组织 ID，对应 organization.id。
  * - parentId：父组织 ID，对应 organization.parent_id；根节点为 null。
  * - orgType：组织类型，对应 organization.org_type。
- *   枚举值：GROUP、REGION、SUBSIDIARY、STORE。
+ *   枚举值：CLUSTER、REGION、SUBSIDIARY、STORE、GROUP。
  * - name：组织名称，对应 organization.name。
  * - status：组织状态，对应 organization.status。
  *   枚举值：ACTIVE、DISABLED。

@@ -8,6 +8,8 @@ public record FlashSaleProperties(
         String internalToken,
         String permissionBaseUrl,
         String permissionInternalToken,
+        String organizationBaseUrl,
+        String organizationInternalToken,
         long localCacheSeconds,
         long redisCacheSeconds
 ) { }

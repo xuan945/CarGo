@@ -18,7 +18,8 @@ public record SaveSchemaSnapshotRequest(
         @NotEmpty List<@Valid Table> tables
 ) {
     /** 单张已确认表的字段集合 */
-    public record Table(@NotBlank String tableName, boolean tenantVisible, @NotEmpty List<@Valid Field> fields) { }
+    public record Table(@NotBlank String tableName, boolean rowRuleVisible, boolean columnRuleVisible,
+                        @NotEmpty List<@Valid Field> fields) { }
 
     /** 已确认字段及其敏感级别 */
     public record Field(@NotBlank String fieldName, @NotBlank String sensitivityLevel) { }

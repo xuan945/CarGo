@@ -2,11 +2,9 @@ package com.cargo.lead.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/** 线索隐私密钥和受信服务调用配置。 */
+/** 线索服务受信内部调用配置。 */
 @ConfigurationProperties(prefix = "cargo.lead")
-public record LeadProperties(
-        String privacyKey,
-        String mobileHashKey,
+    public record LeadProperties(
         String vehicleBaseUrl,
         String vehicleInternalToken,
         String organizationBaseUrl,

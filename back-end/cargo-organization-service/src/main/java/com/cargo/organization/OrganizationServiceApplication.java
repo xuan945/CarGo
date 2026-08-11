@@ -1,5 +1,6 @@
 package com.cargo.organization;
 
+import com.cargo.common.time.BusinessTime;
 import com.cargo.organization.config.JwtProperties;
 import com.cargo.organization.config.AuthServiceProperties;
 import com.cargo.organization.config.InternalServiceProperties;
@@ -24,6 +25,7 @@ public class OrganizationServiceApplication {
      * 初始化 Web、MyBatis 和组织服务组件。
      */
     public static void main(String[] args) {
+        BusinessTime.forceDefaultZone();
         SpringApplication.run(OrganizationServiceApplication.class, args);
     }
 }

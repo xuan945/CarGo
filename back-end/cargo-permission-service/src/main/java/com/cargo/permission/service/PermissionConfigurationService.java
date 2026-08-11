@@ -32,6 +32,7 @@ public interface PermissionConfigurationService {
     void deletePackage(long tenantId, long packageId);
     TenantSensitiveFieldDocument getSensitiveFields(long tenantId);
     TenantSensitiveFieldDocument getLatestPlatformSensitiveFields();
+    TenantSensitiveFieldDocument pullLatestPlatformSensitiveFields(long tenantId);
     TenantSensitiveFieldDocument saveSensitiveFields(long tenantId, long userId,
                                                       TenantSensitiveFieldDocument document);
     AbacResolveResponse resolve(AbacResolveRequest request);
