@@ -1,12 +1,13 @@
 package com.cargo.permission.controller;
 
 import com.cargo.common.api.ApiResponse;
+import com.cargo.common.observability.AuditOperation;
+import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.permission.dto.PermissionMatrixResponse;
 import com.cargo.permission.dto.PermissionPreviewRequest;
 import com.cargo.permission.dto.PermissionPreviewResponse;
 import com.cargo.permission.service.PermissionVisualizationService;
-import com.cargo.permission.service.PermissionGuard;
-import com.cargo.permission.token.AccessTokenVerifier;
 import com.cargo.permission.token.CurrentUser;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -27,28 +28,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 public class PermissionVisualizationController {
     private final PermissionVisualizationService visualizationService;
-    private final AccessTokenVerifier accessTokenVerifier;
-    private final PermissionGuard permissionGuard;
 
     /** 创建权限可视化控制器。 */
-    public PermissionVisualizationController(
-            PermissionVisualizationService visualizationService,
-            AccessTokenVerifier accessTokenVerifier,
-            PermissionGuard permissionGuard
-    ) {
+    public PermissionVisualizationController(PermissionVisualizationService visualizationService) {
         this.visualizationService = visualizationService;
-        this.accessTokenVerifier = accessTokenVerifier;
-        this.permissionGuard = permissionGuard;
     }
 
     /** 查询当前租户的角色权限矩阵。 */
     @GetMapping("/permissions/matrix")
+    @RequirePermission("permission:admin")
+    @AuditOperation(action = "PERMISSION_MATRIX_VIEWED", resourceType = "permission")
     public ApiResponse<PermissionMatrixResponse> getMatrix(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
-        permissionGuard.requirePermissionAdministrator(currentUser);
+        CurrentUser currentUser = RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
         return ApiResponse.success(
                 visualizationService.getMatrix(currentUser.tenantId()),
                 resolveRequestId(requestId)
@@ -57,13 +51,14 @@ public class PermissionVisualizationController {
 
     /** 预览一个用户在当前租户内的授权决策。 */
     @PostMapping("/permissions/preview")
+    @RequirePermission("permission:admin")
+    @AuditOperation(action = "PERMISSION_DECISION_PREVIEWED", resourceType = "permission")
     public ApiResponse<PermissionPreviewResponse> preview(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @Valid @RequestBody PermissionPreviewRequest request
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
-        permissionGuard.requirePermissionAdministrator(currentUser);
+        CurrentUser currentUser = RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
         return ApiResponse.success(
                 visualizationService.preview(currentUser.tenantId(), request),
                 resolveRequestId(requestId)

@@ -2,13 +2,15 @@ package com.cargo.flashsale.controller;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.exception.BusinessException;
+import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.flashsale.dto.CreateFlashSaleCampaignRequest;
 import com.cargo.flashsale.dto.FlashSaleCampaignResponse;
 import com.cargo.flashsale.dto.FlashSaleOrderPageResponse;
 import com.cargo.flashsale.dto.FlashSaleOrderResponse;
 import com.cargo.flashsale.dto.UpdateFlashSaleCampaignRequest;
 import com.cargo.flashsale.dto.VersionRequest;
-import com.cargo.flashsale.service.FlashSaleService;
+import com.cargo.flashsale.service.FlashSaleApplicationService;
 import com.cargo.flashsale.token.BackOfficeTokenVerifier;
 import com.cargo.flashsale.token.CustomerTokenVerifier;
 import jakarta.validation.Valid;
@@ -36,30 +38,30 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/flash-sales")
 public class FlashSaleController {
-    private final FlashSaleService service;
+    private final FlashSaleApplicationService service;
     private final CustomerTokenVerifier customerTokenVerifier;
-    private final BackOfficeTokenVerifier backOfficeTokenVerifier;
 
     /** 创建秒杀 HTTP 控制器。 */
-    public FlashSaleController(FlashSaleService service, CustomerTokenVerifier customerTokenVerifier, BackOfficeTokenVerifier backOfficeTokenVerifier) {
+    public FlashSaleController(FlashSaleApplicationService service, CustomerTokenVerifier customerTokenVerifier) {
         this.service = service;
         this.customerTokenVerifier = customerTokenVerifier;
-        this.backOfficeTokenVerifier = backOfficeTokenVerifier;
     }
 
     /** 创建一个需要权限的秒杀活动草稿。 */
     @PostMapping
+    @RequirePermission("flash_sale:create")
     public ApiResponse<FlashSaleCampaignResponse> create(
             @RequestHeader("Authorization") String authorization,
             @Valid @RequestBody CreateFlashSaleCampaignRequest request,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
         String id = resolve(requestId);
-        return ApiResponse.success(service.create(backOfficeTokenVerifier.verify(authorization), request), id);
+        return ApiResponse.success(service.create(currentUser(), request), id);
     }
 
     /** 修改秒杀草稿。 */
     @PatchMapping("/{campaignId}")
+    @RequirePermission("flash_sale:update")
     public ApiResponse<FlashSaleCampaignResponse> update(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -67,11 +69,12 @@ public class FlashSaleController {
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
         String id = resolve(requestId);
-        return ApiResponse.success(service.update(backOfficeTokenVerifier.verify(authorization), campaignId, request), id);
+        return ApiResponse.success(service.update(currentUser(), campaignId, request), id);
     }
 
     /** 直接发布秒杀活动，不经过审核流程。 */
     @PostMapping("/{campaignId}/publish")
+    @RequirePermission("flash_sale:publish")
     public ApiResponse<FlashSaleCampaignResponse> publish(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -79,11 +82,12 @@ public class FlashSaleController {
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
         String id = resolve(requestId);
-        return ApiResponse.success(service.publish(backOfficeTokenVerifier.verify(authorization), campaignId, request), id);
+        return ApiResponse.success(service.publish(currentUser(), campaignId, request), id);
     }
 
     /** 下架未产生订单的活动。 */
     @PostMapping("/{campaignId}/unpublish")
+    @RequirePermission("flash_sale:unpublish")
     public ApiResponse<FlashSaleCampaignResponse> unpublish(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -91,18 +95,19 @@ public class FlashSaleController {
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
         String id = resolve(requestId);
-        return ApiResponse.success(service.unpublish(backOfficeTokenVerifier.verify(authorization), campaignId, request), id);
+        return ApiResponse.success(service.unpublish(currentUser(), campaignId, request), id);
     }
 
     /** 删除未发布且没有订单的草稿。 */
     @DeleteMapping("/{campaignId}")
+    @RequirePermission("flash_sale:delete")
     public ApiResponse<Void> delete(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
         String id = resolve(requestId);
-        service.delete(backOfficeTokenVerifier.verify(authorization), campaignId);
+        service.delete(currentUser(), campaignId);
         return ApiResponse.success(null, id);
     }
 
@@ -114,32 +119,38 @@ public class FlashSaleController {
 
     /** 消费者读取一个已发布秒杀活动。 */
     @GetMapping("/{campaignId}")
-    public ApiResponse<FlashSaleCampaignResponse> get(@PathVariable long campaignId, @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
+    public ApiResponse<FlashSaleCampaignResponse> get(
+            @PathVariable long campaignId,
+            @RequestHeader(value = "X-Request-Id", required = false) String requestId
+    ) {
         return ApiResponse.success(service.get(campaignId), resolve(requestId));
     }
 
     /** 后台按组织权限读取活动管理列表。 */
     @GetMapping("/management")
+    @RequirePermission("flash_sale:read")
     public ApiResponse<List<FlashSaleCampaignResponse>> listManaged(
             @RequestHeader("Authorization") String authorization,
             @RequestParam long organizationId,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
-        return ApiResponse.success(service.listManaged(backOfficeTokenVerifier.verify(authorization), organizationId), resolve(requestId));
+        return ApiResponse.success(service.listManaged(currentUser(), organizationId), resolve(requestId));
     }
 
     /** 后台读取单个秒杀活动详情。 */
     @GetMapping("/management/{campaignId}")
+    @RequirePermission("flash_sale:read")
     public ApiResponse<FlashSaleCampaignResponse> detailManaged(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
-        return ApiResponse.success(service.detailManaged(backOfficeTokenVerifier.verify(authorization), campaignId), resolve(requestId));
+        return ApiResponse.success(service.detailManaged(currentUser(), campaignId), resolve(requestId));
     }
 
     /** 后台按权限读取秒杀订单流水。 */
     @GetMapping("/{campaignId}/orders")
+    @RequirePermission("flash_sale_order:read")
     public ApiResponse<FlashSaleOrderPageResponse> listOrders(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -147,7 +158,7 @@ public class FlashSaleController {
             @RequestParam(defaultValue = "20") int pageSize,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
-        return ApiResponse.success(service.listOrders(backOfficeTokenVerifier.verify(authorization), campaignId, page, pageSize), resolve(requestId));
+        return ApiResponse.success(service.listOrders(currentUser(), campaignId, page, pageSize), resolve(requestId));
     }
 
     /** 外部购买用户提交一人一单的秒杀请求。 */
@@ -167,5 +178,10 @@ public class FlashSaleController {
     /** 生成或复用请求追踪 ID。 */
     private String resolve(String requestId) {
         return requestId == null || requestId.isBlank() ? UUID.randomUUID().toString() : requestId;
+    }
+
+    /** 获取权限切面已校验的后台用户，避免 Controller 重复解析 JWT。 */
+    private BackOfficeTokenVerifier.CurrentUser currentUser() {
+        return RbacAuthorizationContext.requirePrincipal(BackOfficeTokenVerifier.CurrentUser.class);
     }
 }

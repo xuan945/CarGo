@@ -2,6 +2,7 @@ package com.cargo.permission.repository;
 
 import com.cargo.permission.dto.AbacResolveResponse;
 import com.cargo.permission.dto.PermissionModelDocument;
+import com.cargo.permission.dto.PermissionPair;
 import com.cargo.permission.dto.RoleBindingResponse;
 import java.util.List;
 import java.util.Optional;
@@ -170,11 +171,17 @@ public interface PermissionConfigurationRepository {
             @Param("organizationId") long organizationId
     );
 
-    @Select("SELECT COUNT(*) FROM tenant_role_binding b JOIN role r ON r.id=b.role_id WHERE b.tenant_id=#{tenantId} AND b.user_id=#{userId} AND b.status='ACTIVE' AND r.code='TENANT_SUPER_ADMIN' AND r.status='ACTIVE' AND r.deleted_at IS NULL")
+    @Select("SELECT COUNT(*) " +
+            "FROM tenant_role_binding b " +
+            "JOIN role r ON r.id=b.role_id " +
+            "WHERE b.tenant_id=#{tenantId} AND b.user_id=#{userId} AND b.status='ACTIVE' AND r.code='TENANT_SUPER_ADMIN' AND r.status='ACTIVE' AND r.deleted_at IS NULL")
     int countTenantAdministrator(@Param("tenantId") long tenantId, @Param("userId") long userId);
 
     /** 平台超级管理员由系统平台角色的有效绑定判定，不向租户角色列表暴露。 */
-    @Select("SELECT COUNT(*) FROM tenant_role_binding b JOIN role r ON r.id=b.role_id WHERE b.user_id=#{userId} AND b.status='ACTIVE' AND r.code='PLATFORM_SUPER_ADMIN' AND r.scope_level='PLATFORM' AND r.status='ACTIVE' AND r.deleted_at IS NULL")
+    @Select("SELECT COUNT(*) " +
+            "FROM tenant_role_binding b " +
+            "JOIN role r ON r.id=b.role_id " +
+            "WHERE b.user_id=#{userId} AND b.status='ACTIVE' AND r.code='PLATFORM_SUPER_ADMIN' AND r.scope_level='PLATFORM' AND r.status='ACTIVE' AND r.deleted_at IS NULL")
     int countPlatformAdministrator(@Param("userId") long userId);
 
     @Select("SELECT id,user_id userId,organization_id organizationId,role_id roleId,status FROM tenant_role_binding WHERE tenant_id=#{tenantId} ORDER BY id")
@@ -290,20 +297,38 @@ public interface PermissionConfigurationRepository {
     @Select("""
             SELECT f.field_name fieldName,
                    COALESCE(tf.mask_strategy,f.default_mask_strategy) maskStrategy,
-                   p.trusted_network_only trustedNetworkOnly,p.time_ranges_json timeRangesJson,
-                   p.pc_only pcOnly,p.chromium_browser_only chromiumBrowserOnly
-            FROM abac_column_policy p
-            JOIN permission_abac_entity e ON e.id=p.entity_id AND e.status='ACTIVE'
+                   CASE WHEN p.id IS NOT NULL THEN p.trusted_network_only
+                        ELSE COALESCE(parentPolicy.trusted_network_only,0) END trustedNetworkOnly,
+                   CASE WHEN p.id IS NOT NULL THEN p.time_ranges_json
+                        ELSE parentPolicy.time_ranges_json END timeRangesJson,
+                   CASE WHEN p.id IS NOT NULL THEN p.pc_only
+                        ELSE COALESCE(parentPolicy.pc_only,0) END pcOnly,
+                   CASE WHEN p.id IS NOT NULL THEN p.chromium_browser_only
+                        ELSE COALESCE(parentPolicy.chromium_browser_only,0) END chromiumBrowserOnly
+            FROM permission_abac_entity e
             JOIN permission_resource resource ON resource.resource_type=e.resource_type
               AND resource.status='ACTIVE' AND resource.abac_protected=1
             JOIN permission_abac_field f ON f.entity_id=e.id AND f.tenant_visible=1
+            LEFT JOIN permission_abac_entity_relation relation
+              ON relation.child_table=e.table_name
+             AND relation.status='ACTIVE'
+            LEFT JOIN permission_abac_entity parentEntity
+              ON parentEntity.table_name=relation.parent_table
+             AND parentEntity.status='ACTIVE'
+            LEFT JOIN abac_column_policy p
+              ON p.tenant_id=#{tenantId}
+             AND p.package_id=#{packageId}
+             AND p.entity_id=e.id
+            LEFT JOIN abac_column_policy parentPolicy
+              ON parentPolicy.tenant_id=#{tenantId}
+             AND parentPolicy.package_id=#{packageId}
+             AND parentPolicy.entity_id=parentEntity.id
             LEFT JOIN tenant_sensitive_snapshot ts ON ts.id=(
               SELECT latest.id FROM tenant_sensitive_snapshot latest
               WHERE latest.tenant_id=#{tenantId} ORDER BY latest.snapshot_version DESC LIMIT 1
             )
             LEFT JOIN tenant_sensitive_field tf ON tf.snapshot_id=ts.id AND tf.field_id=f.id
-            WHERE p.tenant_id=#{tenantId} AND p.package_id=#{packageId}
-              AND e.resource_type=#{resourceType}
+            WHERE e.resource_type=#{resourceType}
               AND COALESCE(tf.mask_strategy,f.default_mask_strategy)<>'NONE'
             """)
     List<ResolvedColumn> findResolvedColumns(@Param("tenantId") long tenantId,
@@ -323,7 +348,6 @@ public interface PermissionConfigurationRepository {
     record FieldWrite(long entityId, String fieldName, String dataType, String columnComment, boolean primaryKey,
                       boolean indexed, String defaultMaskStrategy, boolean tenantVisible) { }
     class BindingWrite { public Long id; public long tenantId; public long userId; public long organizationId; public long roleId; }
-    record PermissionPair(String resourceType, String actionCode) { }
     record ResolvedRow(long id, String tenantField, String organizationField, String parentMode, String selfMode,
                        String childMode, String ownershipField,String parentTable,String parentField,
                        String childTable,String childField) { }

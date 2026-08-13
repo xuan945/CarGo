@@ -12,11 +12,16 @@ import com.cargo.vehicle.entity.PreOwnedVehicle;
 import com.cargo.vehicle.repository.PreOwnedVehicleRepository;
 import com.cargo.vehicle.repository.VehicleAuditRepository;
 import com.cargo.vehicle.service.PreOwnedVehicleService;
+import com.cargo.vehicle.service.VehicleAccessService;
+import com.cargo.vehicle.service.AbacResponseMapper;
+import com.cargo.vehicle.dto.AbacDataScope;
+import com.cargo.vehicle.token.CurrentUser;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -32,15 +37,91 @@ public class PreOwnedVehicleServiceImpl implements PreOwnedVehicleService {
     private final ObjectMapper mapper;
     private final OrganizationScopeClient organizationScopeClient;
     private final VehicleAuditRepository auditRepository;
+    private final VehicleAccessService vehicleAccessService;
 
     /**
      * 创建二手车业务服务
      */
-    public PreOwnedVehicleServiceImpl(PreOwnedVehicleRepository repository, ObjectMapper mapper, OrganizationScopeClient organizationScopeClient, VehicleAuditRepository auditRepository) {
+    public PreOwnedVehicleServiceImpl(PreOwnedVehicleRepository repository, ObjectMapper mapper,
+                                      OrganizationScopeClient organizationScopeClient,
+                                      VehicleAuditRepository auditRepository,
+                                      VehicleAccessService vehicleAccessService) {
         this.repository = repository;
         this.mapper = mapper;
         this.organizationScopeClient = organizationScopeClient;
         this.auditRepository = auditRepository;
+        this.vehicleAccessService = vehicleAccessService;
+    }
+
+    /** 使用权限中心返回的组织范围查询，并在 Service 输出边界执行字段遮蔽。 */
+    @Override
+    public VehiclePageResponse<Map<String, Object>> listManaged(
+            CurrentUser user, Long organizationId, String status, int page, int pageSize,
+            String requestId, String clientIp, String userAgent
+    ) {
+        AbacDataScope scope = vehicleAccessService.requireScope(
+                user, "pre_owned_vehicle", organizationId, requestId, clientIp, userAgent);
+        VehiclePageResponse<PreOwnedVehicle> result = listByOrganizations(
+                user.tenantId(), scope.organizationIds(), status, page, pageSize);
+        return new VehiclePageResponse<>(
+                result.items().stream().map(item -> AbacResponseMapper.preOwned(item, scope)).toList(),
+                result.total(), result.page(), result.pageSize());
+    }
+
+    @Override
+    public Map<String, Object> detailManaged(
+            CurrentUser user, long id, String requestId, String clientIp, String userAgent
+    ) {
+        PreOwnedVehicle vehicle = get(user.tenantId(), id);
+        AbacDataScope scope = vehicleAccessService.requireScope(
+                user, "pre_owned_vehicle", vehicle.getOrganizationId(), requestId, clientIp, userAgent);
+        PreOwnedVehicleDetailResponse detail = managementDetail(user.tenantId(), id);
+        return AbacResponseMapper.addMasked(
+                AbacResponseMapper.preOwned(vehicle, scope), "acquisitionCost", detail.acquisitionCost(), scope);
+    }
+
+    @Override
+    public PreOwnedVehicle createManaged(CurrentUser user, CreatePreOwnedVehicleRequest request, String requestId) {
+        vehicleAccessService.requireTarget(user, "pre_owned_vehicle", request.organizationId(), requestId);
+        return create(user.tenantId(), request);
+    }
+
+    @Override
+    public PreOwnedVehicle updateManaged(CurrentUser user, long id, UpdatePreOwnedVehicleRequest request, String requestId) {
+        requireManagedTarget(user, id, requestId);
+        return update(user.tenantId(), id, request);
+    }
+
+    @Override
+    public PreOwnedVehicle replaceReportManaged(
+            CurrentUser user, long id, String requestId, UpdateInspectionReportRequest request
+    ) {
+        requireManagedTarget(user, id, requestId);
+        return replaceReport(user.tenantId(), user.userId(), id, requestId, request);
+    }
+
+    @Override
+    public PreOwnedVehicle publishManaged(CurrentUser user, long id, long version, String requestId) {
+        requireManagedTarget(user, id, requestId);
+        return publish(user.tenantId(), id, version);
+    }
+
+    @Override
+    public PreOwnedVehicle unpublishManaged(CurrentUser user, long id, long version, String requestId) {
+        requireManagedTarget(user, id, requestId);
+        return unpublish(user.tenantId(), id, version);
+    }
+
+    @Override
+    public void deleteDraftManaged(CurrentUser user, long id, long version, String requestId) {
+        requireManagedTarget(user, id, requestId);
+        deleteDraft(user.tenantId(), id, version);
+    }
+
+    private PreOwnedVehicle requireManagedTarget(CurrentUser user, long id, String requestId) {
+        PreOwnedVehicle vehicle = get(user.tenantId(), id);
+        vehicleAccessService.requireTarget(user, "pre_owned_vehicle", vehicle.getOrganizationId(), requestId);
+        return vehicle;
     }
 
     /**

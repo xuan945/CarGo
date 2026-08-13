@@ -6,7 +6,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
-import com.cargo.organization.dto.CreateTenantAdminRequest;
 import com.cargo.organization.dto.CreateTenantUserRequest;
 import com.cargo.organization.dto.CreatedTenantUserResponse;
 import com.cargo.organization.dto.TenantUserSummaryResponse;
@@ -48,26 +47,6 @@ public class AuthAccountClient {
             throw exception;
         } catch (Exception exception) {
             throw new BusinessException("AUTH_SERVICE_UNAVAILABLE", "认证服务不可用，无法验证用户账号", HttpStatus.SERVICE_UNAVAILABLE);
-        }
-    }
-
-    /** 创建指定租户的首个管理员账号，并且不记录或返回明文密码。 */
-    public CreatedTenantAdminResponse createTenantAdmin(long tenantId, String username, String password) {
-        try {
-            CreatedTenantAdminResponse response = restClient.post()
-                    .uri("/internal/users/tenant-admins")
-                    .header("X-Internal-Token", authServiceProperties.token())
-                    .body(new CreateTenantAdminRequest(tenantId, username, password))
-                    .retrieve()
-                    .body(CreatedTenantAdminResponse.class);
-            if (response == null || response.userId() <= 0 || response.tenantId() != tenantId) {
-                throw new IllegalStateException("认证服务返回的租户管理员无效");
-            }
-            return response;
-        } catch (BusinessException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new BusinessException("AUTH_SERVICE_UNAVAILABLE", "认证服务不可用，无法创建租户管理员", HttpStatus.SERVICE_UNAVAILABLE);
         }
     }
 

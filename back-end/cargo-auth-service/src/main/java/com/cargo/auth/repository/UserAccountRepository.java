@@ -23,21 +23,20 @@ public interface UserAccountRepository {
 
     /** 插入新账号；密码字段必须是 BCrypt 哈希，不能传入明文密码。 */
     @Insert("""
-            INSERT INTO user_account (tenant_id, username, full_name, password_hash, status)
-            VALUES (#{user.tenantId}, #{user.username}, #{user.fullName}, #{user.passwordHash}, #{user.status})
+            INSERT INTO user_account (username, full_name, password_hash, status)
+            VALUES (#{user.username}, #{user.fullName}, #{user.passwordHash}, #{user.status})
             """)
     int create(@Param("user") UserAccount user);
 
     /** 以唯一登录账号查询未逻辑删除的账号。 */
     @Select("""
-            SELECT id, tenant_id, username, full_name, password_hash, status, token_version
+            SELECT id, username, full_name, password_hash, status, token_version
             FROM user_account
             WHERE username = #{account} AND deleted_at IS NULL
             LIMIT 1
             """)
     @ConstructorArgs({
             @Arg(column = "id", javaType = long.class),
-            @Arg(column = "tenant_id", javaType = long.class),
             @Arg(column = "username", javaType = String.class),
             @Arg(column = "full_name", javaType = String.class),
             @Arg(column = "password_hash", javaType = String.class),
@@ -48,14 +47,13 @@ public interface UserAccountRepository {
 
     /** 令牌刷新时重新读取账号，确保账号停用后令牌不能继续使用。 */
     @Select("""
-            SELECT id, tenant_id, username, full_name, password_hash, status, token_version
+            SELECT id, username, full_name, password_hash, status, token_version
             FROM user_account
             WHERE id = #{id} AND deleted_at IS NULL
             LIMIT 1
             """)
     @ConstructorArgs({
             @Arg(column = "id", javaType = long.class),
-            @Arg(column = "tenant_id", javaType = long.class),
             @Arg(column = "username", javaType = String.class),
             @Arg(column = "full_name", javaType = String.class),
             @Arg(column = "password_hash", javaType = String.class),

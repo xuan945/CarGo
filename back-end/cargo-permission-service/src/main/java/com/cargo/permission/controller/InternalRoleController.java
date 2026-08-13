@@ -7,7 +7,6 @@ import com.cargo.permission.dto.InternalRoleValidationResponse;
 import com.cargo.permission.dto.PlatformTenantAdministratorBindingRequest;
 import com.cargo.permission.service.RoleService;
 import com.cargo.permission.service.PlatformTenantAdministratorPermissionService;
-import com.cargo.permission.repository.PermissionRoleRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
@@ -27,7 +26,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class InternalRoleController {
     private final RoleService roleService;
     private final PermissionProperties permissionProperties;
-    private final PermissionRoleRepository roleRepository;
     private final PlatformTenantAdministratorPermissionService platformTenantAdministratorPermissionService;
 
     /**
@@ -36,12 +34,10 @@ public class InternalRoleController {
     public InternalRoleController(
             RoleService roleService,
             PermissionProperties permissionProperties,
-            PermissionRoleRepository roleRepository,
             PlatformTenantAdministratorPermissionService platformTenantAdministratorPermissionService
     ) {
         this.roleService = roleService;
         this.permissionProperties = permissionProperties;
-        this.roleRepository = roleRepository;
         this.platformTenantAdministratorPermissionService = platformTenantAdministratorPermissionService;
     }
 
@@ -49,9 +45,7 @@ public class InternalRoleController {
     @PostMapping("/platform-tenant-super-admin")
     public long getPlatformTenantSuperAdmin(@RequestHeader("X-Internal-Token") String internalToken) {
         verifyInternalToken(internalToken);
-        return roleRepository.findActivePlatformRoleByCode("TENANT_SUPER_ADMIN")
-                .orElseThrow(() -> new BusinessException("PLATFORM_ROLE_NOT_FOUND", "平台级租户管理员角色未配置", HttpStatus.CONFLICT))
-                .getId();
+        return roleService.getPlatformTenantSuperAdministratorRoleId();
     }
 
     /** 为新租户初始化平台级租户管理员全量权限并同步绑定根组织成员。 */

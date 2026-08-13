@@ -11,7 +11,7 @@ import com.cargo.permission.entity.PermissionRole;
 import com.cargo.permission.repository.PermissionRoleRepository;
 import com.cargo.permission.repository.PermissionConfigurationRepository;
 import com.cargo.permission.service.RoleService;
-import com.cargo.permission.service.PermissionAuditService;
+import com.cargo.permission.service.PermissionAuditOperations;
 import java.util.List;
 import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
@@ -30,7 +30,7 @@ public class RoleServiceImpl implements RoleService {
     private final PermissionRoleRepository permissionRoleRepository;
     private final PermissionConfigurationRepository configurationRepository;
     private final CasbinPolicyReloader casbinPolicyReloader;
-    private final PermissionAuditService permissionAuditService;
+    private final PermissionAuditOperations permissionAuditService;
 
     /**
      * 创建角色业务服务。
@@ -40,7 +40,7 @@ public class RoleServiceImpl implements RoleService {
             PermissionRoleRepository permissionRoleRepository,
             PermissionConfigurationRepository configurationRepository,
             CasbinPolicyReloader casbinPolicyReloader,
-            PermissionAuditService permissionAuditService
+            PermissionAuditOperations permissionAuditService
     ) {
         this.permissionRoleRepository = permissionRoleRepository;
         this.configurationRepository = configurationRepository;
@@ -72,6 +72,20 @@ public class RoleServiceImpl implements RoleService {
             }
         }
         return true;
+    }
+
+    /**
+     * 返回平台维护的租户超级管理员角色主键
+     */
+    @Override
+    public long getPlatformTenantSuperAdministratorRoleId() {
+        return permissionRoleRepository.findActivePlatformRoleByCode("TENANT_SUPER_ADMIN")
+                .orElseThrow(() -> new BusinessException(
+                        "PLATFORM_ROLE_NOT_FOUND",
+                        "平台级租户管理员角色未配置",
+                        HttpStatus.CONFLICT
+                ))
+                .getId();
     }
 
     /**

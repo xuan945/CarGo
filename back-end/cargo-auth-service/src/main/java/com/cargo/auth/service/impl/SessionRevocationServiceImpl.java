@@ -3,6 +3,7 @@ package com.cargo.auth.service.impl;
 import com.cargo.auth.entity.UserAccount;
 import com.cargo.auth.repository.RefreshSessionRepository;
 import com.cargo.auth.repository.UserAccountRepository;
+import com.cargo.auth.repository.UserTenantMembershipRepository;
 import com.cargo.auth.repository.AuthAuditOutboxRepository;
 import com.cargo.auth.service.SessionRevocationService;
 import java.util.HashMap;
@@ -29,6 +30,7 @@ public class SessionRevocationServiceImpl implements SessionRevocationService {
     private final RefreshSessionRepository refreshSessionRepository;
     private final StringRedisTemplate redisTemplate;
     private final AuthAuditOutboxRepository auditOutboxRepository;
+    private final UserTenantMembershipRepository membershipRepository;
 
     /**
      * 创建会话撤销业务服务
@@ -37,12 +39,14 @@ public class SessionRevocationServiceImpl implements SessionRevocationService {
             UserAccountRepository userAccountRepository,
             RefreshSessionRepository refreshSessionRepository,
             StringRedisTemplate redisTemplate,
-            AuthAuditOutboxRepository auditOutboxRepository
+            AuthAuditOutboxRepository auditOutboxRepository,
+            UserTenantMembershipRepository membershipRepository
     ) {
         this.userAccountRepository = userAccountRepository;
         this.refreshSessionRepository = refreshSessionRepository;
         this.redisTemplate = redisTemplate;
         this.auditOutboxRepository = auditOutboxRepository;
+        this.membershipRepository = membershipRepository;
     }
 
     /**
@@ -54,6 +58,7 @@ public class SessionRevocationServiceImpl implements SessionRevocationService {
         // 去重
         Set<Long> uniqueUserIds = userIds == null ? Set.of() : Set.copyOf(userIds);
         Map<Long, Long> committedVersions = new HashMap<>();
+
         // 循环失效 refresh token
         for (Long userId : uniqueUserIds) {
             // 账户 version+1 用于让 access token 立即失效
@@ -66,10 +71,13 @@ public class SessionRevocationServiceImpl implements SessionRevocationService {
             UserAccount account = userAccountRepository.findById(userId).orElseThrow();
             committedVersions.put(userId, account.getTokenVersion());
             auditOutboxRepository.create(
-                    UUID.randomUUID().toString(), account.getTenantId(), null,
+                    UUID.randomUUID().toString(),
+                    membershipRepository.findDefaultTenantId(account.getId()).orElse(0L),
+                    null,
                     "SESSIONS_REVOKED", "USER_ACCOUNT", String.valueOf(userId), null, "SUCCESS"
             );
         }
+
         // 事务提交后回调修改 Redis 中的 token version
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override

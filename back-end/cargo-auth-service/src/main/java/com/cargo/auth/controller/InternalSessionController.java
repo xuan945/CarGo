@@ -13,9 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 认证会话受信内部接口控制器
+ * session 控制器
  *
- * 为组织状态协同提供批量令牌撤销能力，不接受浏览器直接调用。
+ * 为组织状态协同提供批量 session 撤销能力，不接受浏览器直接调用。
  */
 @RestController
 @RequestMapping("/internal/sessions")

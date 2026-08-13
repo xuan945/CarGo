@@ -14,7 +14,7 @@ async function submit() {
     // 否则遮罩可能残留在 body 上，直到刷新页面才消失。
     loading.value = false
     await nextTick()
-    await router.replace(route.query.redirect || '/dealer/organizations')
+    await router.replace(auth.hasTenantContext ? (route.query.redirect || '/dealer/organizations') : '/tenant-unassigned')
   } catch (e) {
     notifyError(e)
   } finally {

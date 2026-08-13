@@ -1,13 +1,13 @@
 package com.cargo.permission.controller;
 
 import com.cargo.common.api.ApiResponse;
+import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.permission.dto.CreateRoleRequest;
 import com.cargo.permission.dto.UpdateRoleRequest;
 import com.cargo.permission.dto.AuditContext;
 import com.cargo.permission.entity.PermissionRole;
 import com.cargo.permission.service.RoleService;
-import com.cargo.permission.service.PermissionGuard;
-import com.cargo.permission.token.AccessTokenVerifier;
 import com.cargo.permission.token.CurrentUser;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -33,21 +33,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/roles")
 public class RoleController {
     private final RoleService roleService;
-    private final AccessTokenVerifier accessTokenVerifier;
-    private final PermissionGuard permissionGuard;
 
     /**
      * 创建角色控制器。
      * Spring 注入角色业务服务和 JWT 校验组件。
      */
-    public RoleController(
-            RoleService roleService,
-            AccessTokenVerifier accessTokenVerifier,
-            PermissionGuard permissionGuard
-    ) {
+    public RoleController(RoleService roleService) {
         this.roleService = roleService;
-        this.accessTokenVerifier = accessTokenVerifier;
-        this.permissionGuard = permissionGuard;
     }
 
     /**
@@ -55,12 +47,12 @@ public class RoleController {
      * 包含平台内置角色和当前租户自定义角色。
      */
     @GetMapping
+    @RequirePermission("permission:admin")
     public ApiResponse<List<PermissionRole>> getRoles(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
-        permissionGuard.requirePermissionAdministrator(currentUser);
+        CurrentUser currentUser = currentUser();
         return ApiResponse.success(roleService.getRoles(currentUser.tenantId()), resolveRequestId(requestId));
     }
 
@@ -69,13 +61,13 @@ public class RoleController {
      * 角色编码和范围由角色业务服务校验。
      */
     @PostMapping
+    @RequirePermission("permission:admin")
     public ApiResponse<PermissionRole> createRole(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @Valid @RequestBody CreateRoleRequest request
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
-        permissionGuard.requirePermissionAdministrator(currentUser);
+        CurrentUser currentUser = currentUser();
         String resolvedRequestId = resolveRequestId(requestId);
         PermissionRole role = roleService.createRole(
                 currentUser.tenantId(),
@@ -90,14 +82,14 @@ public class RoleController {
      * 请求版本必须与数据库版本一致。
      */
     @PatchMapping("/{roleId}")
+    @RequirePermission("permission:admin")
     public ApiResponse<PermissionRole> updateRole(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long roleId,
             @Valid @RequestBody UpdateRoleRequest request
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
-        permissionGuard.requirePermissionAdministrator(currentUser);
+        CurrentUser currentUser = currentUser();
         String resolvedRequestId = resolveRequestId(requestId);
         PermissionRole role = roleService.updateRole(
                 currentUser.tenantId(),
@@ -113,14 +105,14 @@ public class RoleController {
      * 平台内置角色由业务层拒绝删除。
      */
     @DeleteMapping("/{roleId}")
+    @RequirePermission("permission:admin")
     public ApiResponse<Void> deleteRole(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long roleId,
             @RequestParam long version
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
-        permissionGuard.requirePermissionAdministrator(currentUser);
+        CurrentUser currentUser = currentUser();
         String resolvedRequestId = resolveRequestId(requestId);
         roleService.deleteRole(
                 currentUser.tenantId(),
@@ -142,5 +134,9 @@ public class RoleController {
     /** 构造角色写操作的审计上下文。 */
     private AuditContext auditContext(CurrentUser currentUser, String requestId) {
         return new AuditContext(currentUser.tenantId(), currentUser.userId(), requestId);
+    }
+    /** 获取 RBAC 切面已经校验的当前用户。 */
+    private CurrentUser currentUser() {
+        return RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
     }
 }

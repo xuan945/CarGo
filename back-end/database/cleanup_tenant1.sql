@@ -42,15 +42,9 @@ WHERE user_id IN (
   SELECT user_id FROM user_tenant_membership WHERE tenant_id = @target_tenant_id
 );
 UPDATE user_account account
-SET account.tenant_id = COALESCE((
-  SELECT MIN(membership.tenant_id)
-  FROM user_tenant_membership membership
-  WHERE membership.user_id = account.id
-    AND membership.tenant_id <> @target_tenant_id
-    AND membership.status = 'ACTIVE'
-), 1),
-account.token_version = account.token_version + 1
-WHERE account.tenant_id = @target_tenant_id;
+JOIN user_tenant_membership membership ON membership.user_id = account.id
+SET account.token_version = account.token_version + 1
+WHERE membership.tenant_id = @target_tenant_id;
 DELETE FROM user_tenant_membership WHERE tenant_id = @target_tenant_id;
 
 DELETE FROM organization_user_membership WHERE tenant_id = @target_tenant_id;

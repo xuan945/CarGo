@@ -10,14 +10,14 @@ import java.util.List;
  *
  * - id：当前用户账号 ID，对应 user_account.id。
  * - username：当前用户登录名，对应 user_account.username。
- * - tenantId：当前用户所属租户 ID，对应 user_account.tenant_id。
+ * - tenantId：当前激活的租户 ID；账号尚未加入租户时为 null。
  * - status：当前账号状态，对应 user_account.status；目前成功登录时固定为 ACTIVE。
  */
 public record AuthUser(
         long id,
         String username,
         String fullName,
-        long tenantId,
+        Long tenantId,
         String status,
         boolean platformSuperAdmin,
         boolean tenantSuperAdmin,

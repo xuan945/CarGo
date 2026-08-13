@@ -11,7 +11,7 @@ import com.cargo.permission.dto.CreatePlatformRoleRequest;
 import com.cargo.permission.dto.UpdatePlatformRoleRequest;
 import com.cargo.permission.dto.TenantSensitiveFieldDocument;
 import com.cargo.permission.entity.PermissionRole;
-import com.cargo.permission.repository.PermissionConfigurationRepository.PermissionPair;
+import com.cargo.permission.dto.PermissionPair;
 import java.util.List;
 
 /** 新版业务建模器与租户权限配置业务接口 */

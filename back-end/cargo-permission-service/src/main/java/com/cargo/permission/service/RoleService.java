@@ -29,4 +29,6 @@ public interface RoleService {
             AuditContext auditContext
     );
     boolean areRolesAssignable(long tenantId, List<Long> roleIds);
+
+    long getPlatformTenantSuperAdministratorRoleId();
 }

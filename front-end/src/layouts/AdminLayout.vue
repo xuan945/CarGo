@@ -48,12 +48,20 @@ async function loadRouteAccess() {
   })
   routeAccess.value = next
 }
+async function loadCurrentRoles() {
+  try {
+    currentRoles.value = await permissionApi.myRoleBindings()
+  } catch {
+    // 角色摘要仅用于侧栏展示，接口短暂不可用时不影响已通过路由守卫的业务访问。
+    currentRoles.value = []
+  }
+}
 async function initialize() {
   try {
     if (!organization.tree.length) await organization.load()
     if (!organization.selectedId && organization.tree[0]) organization.select(organization.tree[0].id)
     await loadRouteAccess()
-    try { currentRoles.value = await permissionApi.myRoleBindings() } catch { currentRoles.value = [] }
+    await loadCurrentRoles()
   } catch (error) {
     notifyError(error)
   } finally {
@@ -72,6 +80,7 @@ watch(
   () => [auth.user?.tenantId, organization.selectedId],
   () => {
     void loadRouteAccess()
+    void loadCurrentRoles()
   }
 )
 </script>

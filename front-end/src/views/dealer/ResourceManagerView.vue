@@ -137,6 +137,36 @@ async function openDetail(row) {
   detailDialog.value = true
   try { detailData.value = await api().detail(row.id) } catch (error) { detailDialog.value = false; notifyError(error) } finally { detailLoading.value = false }
 }
+function currentBusinessDate() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+}
+function parseInspectionReport(value) {
+  if (!value) return {}
+  if (typeof value === 'object') return value
+  try { return JSON.parse(value) } catch { return {} }
+}
+async function openReport(row) {
+  try {
+    // 列表接口不返回完整报告，先读取管理详情，避免编辑时丢失已有字段。
+    const detail = await preOwnedApi.detail(row.id)
+    editing.value = { ...row, ...detail }
+    Object.assign(report, {
+      conclusion: '',
+      structure: '',
+      appearance: '',
+      inspectedAt: currentBusinessDate(),
+      ...parseInspectionReport(detail.inspectionReportJson),
+    })
+    reportDialog.value = true
+  } catch (error) {
+    notifyError(error)
+  }
+}
 async function save() {
   try {
     const form = isUsed.value ? usedForm : newForm
@@ -158,9 +188,12 @@ async function save() {
 }
 async function saveReport() {
   try {
-    await preOwnedApi.updateReport(editing.value.id, { ...report })
+    const updated = await preOwnedApi.updateReport(editing.value.id, { ...report }, editing.value.version)
+    // 立即回写新版本，避免同一行后续发布、下架操作仍携带报告更新前的版本号。
+    Object.assign(editing.value, updated)
     reportDialog.value = false
-    ElMessage.success('检测报告已整体覆盖')
+    await load()
+    ElMessage.success('检测报告已更新')
   } catch (error) {
     notifyError(error)
   }
@@ -270,7 +303,7 @@ onMounted(async () => {
           ><el-button
             v-if="isUsed && row.status === 'DRAFT'"
             link
-            @click="editing = row; reportDialog = true"
+            @click="openReport(row)"
             >检测报告</el-button
           ><el-button v-if="row.status === 'DRAFT'" link type="warning" @click="publish(row)"
             >发布</el-button
@@ -335,11 +368,11 @@ onMounted(async () => {
       ><el-button type="primary" @click="save">保存</el-button></template
     ></el-drawer
   >
-  <el-dialog v-model="reportDialog" title="覆盖内嵌检测报告" width="520"
+  <el-dialog v-model="reportDialog" title="更新检测报告" width="520"
     ><el-alert
       type="warning"
       :closable="false"
-      title="本操作会整体覆盖当前报告，不创建版本历史"
+      title="提交后会更新当前检测报告，不创建版本历史"
     /><el-form label-position="top"
       ><el-form-item label="检测结论"><el-input v-model="report.conclusion" /></el-form-item
       ><el-form-item label="结构件"><el-input v-model="report.structure" /></el-form-item
@@ -350,7 +383,7 @@ onMounted(async () => {
           value-format="YYYY-MM-DD" /></el-form-item></el-form
     ><template #footer
       ><el-button @click="reportDialog = false">取消</el-button
-      ><el-button type="primary" @click="saveReport">确认整体覆盖</el-button></template
+      ><el-button type="primary" @click="saveReport">提交</el-button></template
     ></el-dialog
   >
 </template>

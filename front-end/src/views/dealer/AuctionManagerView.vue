@@ -204,6 +204,10 @@ onMounted(async () => {
             currency(row.currentPrice || row.startingPrice)
           }}</span></template
         ></el-table-column
+      ><el-table-column label="保留价" width="130"
+        ><template #default="{ row }"
+          ><span class="money">{{ row.reservePrice == null ? '***' : currency(row.reservePrice) }}</span></template
+        ></el-table-column
       ><el-table-column label="结束时间" min-width="170"
         ><template #default="{ row }">{{ dateTime(row.endAt) }}</template></el-table-column
       ><el-table-column prop="status" label="状态" width="130"

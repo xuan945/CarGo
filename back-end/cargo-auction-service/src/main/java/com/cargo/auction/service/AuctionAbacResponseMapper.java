@@ -36,7 +36,8 @@ public final class AuctionAbacResponseMapper {
     }
 
     private static BigDecimal number(String strategy) {
-        return "PARTIAL_MASK".equalsIgnoreCase(strategy) ? BigDecimal.ZERO : null;
+        // 数值没有安全且不歧义的“部分遮蔽”表示；不能用 0 代替，避免前端将其误展示为真实价格。
+        return null;
     }
 
     private static String normalize(String fieldName) {

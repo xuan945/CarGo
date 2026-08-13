@@ -25,7 +25,13 @@ public interface UserTenantMembershipRepository {
     @Select("SELECT COUNT(*) FROM user_tenant_membership WHERE user_id=#{userId} AND tenant_id=#{tenantId} AND status='ACTIVE'")
     int countActive(@Param("userId") long userId, @Param("tenantId") long tenantId);
 
-    @Insert("INSERT INTO user_tenant_membership(user_id,tenant_id,status,is_default) VALUES(#{userId},#{tenantId},'ACTIVE',#{defaultTenant}) ON DUPLICATE KEY UPDATE status='ACTIVE'")
+    /** 统计账号当前有效的租户成员关系，用于识别尚未分配租户的账号。 */
+    @Select("SELECT COUNT(*) FROM user_tenant_membership WHERE user_id=#{userId} AND status='ACTIVE'")
+    int countActiveMemberships(@Param("userId") long userId);
+
+    @Insert("INSERT INTO user_tenant_membership(user_id,tenant_id,status,is_default) " +
+            "VALUES(#{userId},#{tenantId},'ACTIVE',#{defaultTenant}) " +
+            "ON DUPLICATE KEY UPDATE status='ACTIVE'")
     void add(@Param("userId") long userId, @Param("tenantId") long tenantId, @Param("defaultTenant") boolean defaultTenant);
 
     @Update("UPDATE user_tenant_membership SET is_default=(tenant_id=#{tenantId}) WHERE user_id=#{userId} AND status='ACTIVE'")

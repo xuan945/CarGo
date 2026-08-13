@@ -6,6 +6,7 @@ import com.cargo.auth.dto.ExternalCustomerRegisterRequest;
 import com.cargo.auth.dto.ExternalCustomerSessionResponse;
 import com.cargo.auth.entity.ExternalCustomerAccount;
 import com.cargo.auth.repository.ExternalCustomerAccountRepository;
+import com.cargo.auth.service.ExternalCustomerAuthenticationService;
 import com.cargo.auth.token.JwtTokenService;
 import com.cargo.auth.token.TokenClaims;
 import com.cargo.common.exception.BusinessException;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 外部账号不创建后台租户成员关系，只签发 actorType=CUSTOMER 的短期访问令牌
  */
 @Service
-public class ExternalCustomerAuthService {
+public class ExternalCustomerAuthService implements ExternalCustomerAuthenticationService {
     public static final long CUSTOMER_ID_OFFSET=8_000_000_000_000_000_000L;
     private final ExternalCustomerAccountRepository repository;
     private final PasswordEncoder passwordEncoder;
@@ -40,6 +41,7 @@ public class ExternalCustomerAuthService {
 
     /** 注册独立外部交易账号并直接返回会话 */
     @Transactional
+    @Override
     public ExternalCustomerSessionResponse register(ExternalCustomerRegisterRequest request) {
         ExternalCustomerAccount account=new ExternalCustomerAccount(null,request.username().trim(),request.mobile().trim(),
                 passwordEncoder.encode(request.password()),"ACTIVE",0);
@@ -50,6 +52,7 @@ public class ExternalCustomerAuthService {
     }
 
     /** 使用用户名或手机号登录外部交易端 */
+    @Override
     public ExternalCustomerSessionResponse login(ExternalCustomerLoginRequest request) {
         ExternalCustomerAccount account=repository.findByLogin(request.account().trim()).orElseThrow(this::badCredentials);
         if(!"ACTIVE".equals(account.getStatus())||!passwordEncoder.matches(request.password(),account.getPasswordHash())) {

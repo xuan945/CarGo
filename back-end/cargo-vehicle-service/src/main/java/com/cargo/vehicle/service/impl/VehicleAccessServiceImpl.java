@@ -1,6 +1,7 @@
 package com.cargo.vehicle.service.impl;
 
 import com.cargo.common.exception.BusinessException;
+import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.vehicle.client.OrganizationScopeClient;
 import com.cargo.vehicle.client.PermissionClient;
 import com.cargo.vehicle.dto.AbacDataScope;
@@ -12,10 +13,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * 车辆 RBAC 与 ABAC 联合授权服务
+ * 车辆 ABAC 数据范围授权服务
  *
- * RBAC 仅校验当前租户角色动作，ABAC 再按数据行角度解析同组织、祖先、
- * 后代组织以及固定关联用户范围。所有组织集合均从组织服务读取。
+ * 接口动作 RBAC 已由 Controller 注解切面完成。本服务按数据行角度解析同组织、
+ * 祖先、后代组织以及固定关联用户范围，所有组织集合均从组织服务读取。
  */
 @Service
 public class VehicleAccessServiceImpl implements VehicleAccessService {
@@ -35,30 +36,23 @@ public class VehicleAccessServiceImpl implements VehicleAccessService {
     @Override
     public AbacDataScope requireScope(
             CurrentUser user,
-            String action,
             String resourceType,
             Long requestedOrganizationId,
             String requestId
     ) {
-        return requireScope(user, action, resourceType, requestedOrganizationId, requestId, null, null);
+        return requireScope(user, resourceType, requestedOrganizationId, requestId, null, null);
     }
 
     @Override
-    public AbacDataScope requireScope(CurrentUser user, String action, String resourceType, Long requestedOrganizationId,
+    public AbacDataScope requireScope(CurrentUser user, String resourceType, Long requestedOrganizationId,
                                       String requestId, String clientIp, String userAgent) {
         OrganizationAbacContext context = organizationScopeClient.getAbacContext(
                 user.tenantId(),
                 user.userId()
         );
 
-        PermissionClient.Decision rbacDecision = permissionClient.require(
-                user,
-                action,
-                resourceType,
-                context.organizationId()
-        );
         AbacDataScope scope;
-        if ("PLATFORM_SUPER_ADMIN".equals(rbacDecision.reason())) {
+        if (RbacAuthorizationContext.isPlatformSuperAdmin()) {
             scope = new AbacDataScope(
                     "TENANT",
                     safe(context.tenantOrganizationIds()),
@@ -84,16 +78,15 @@ public class VehicleAccessServiceImpl implements VehicleAccessService {
         return scope;
     }
 
-    /** 校验目标车辆是否位于 RBAC 与 ABAC 共同允许的组织范围内。 */
+    /** 校验目标车辆是否位于 ABAC 允许的组织范围内。 */
     @Override
     public AbacDataScope requireTarget(
             CurrentUser user,
-            String action,
             String resourceType,
             long targetOrganizationId,
             String requestId
     ) {
-        AbacDataScope scope = requireScope(user, action, resourceType, null, requestId);
+        AbacDataScope scope = requireScope(user, resourceType, null, requestId);
         if (!scope.organizationIds().contains(targetOrganizationId)) {
             throw denied();
         }

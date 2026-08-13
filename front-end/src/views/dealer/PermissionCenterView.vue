@@ -29,6 +29,9 @@ const organizationBindingTable = ref(null)
 const userBindingTable = ref(null)
 const selectedBindingOrganizations = ref([])
 const selectedBindingUsers = ref([])
+// Element Plus 在 clearSelection/toggleRowSelection 时也会触发 selection-change。
+// 恢复编辑中的历史选择不应被当作用户主动取消绑定。
+const restoringBindingSelections = ref(false)
 const memberDialog = ref(false)
 const addingMember = ref(false)
 const memberSearch = ref('')
@@ -542,6 +545,7 @@ function canSelectUserBinding(row) {
   return !bindingOwner('USER', row.id)
 }
 function updateOrganizationBindingSelection(rows) {
+  if (restoringBindingSelections.value) return
   const visibleIds = new Set(filteredBindingOrganizations.value.map((row) => Number(row.id)))
   selectedBindingOrganizations.value = [
     ...new Set([
@@ -552,6 +556,7 @@ function updateOrganizationBindingSelection(rows) {
   packageForm.organizationIds = [...selectedBindingOrganizations.value]
 }
 function updateUserBindingSelection(rows) {
+  if (restoringBindingSelections.value) return
   const visibleIds = new Set(filteredBindingUsers.value.map((row) => Number(row.id)))
   selectedBindingUsers.value = [
     ...new Set([
@@ -562,16 +567,21 @@ function updateUserBindingSelection(rows) {
   packageForm.userIds = [...selectedBindingUsers.value]
 }
 function restoreBindingSelections() {
-  organizationBindingTable.value?.clearSelection()
-  userBindingTable.value?.clearSelection()
-  filteredBindingOrganizations.value.forEach((row) => {
-    if (selectedBindingOrganizations.value.includes(Number(row.id)))
-      organizationBindingTable.value?.toggleRowSelection(row, true)
-  })
-  filteredBindingUsers.value.forEach((row) => {
-    if (selectedBindingUsers.value.includes(Number(row.id)))
-      userBindingTable.value?.toggleRowSelection(row, true)
-  })
+  restoringBindingSelections.value = true
+  try {
+    organizationBindingTable.value?.clearSelection()
+    userBindingTable.value?.clearSelection()
+    filteredBindingOrganizations.value.forEach((row) => {
+      if (selectedBindingOrganizations.value.includes(Number(row.id)))
+        organizationBindingTable.value?.toggleRowSelection(row, true)
+    })
+    filteredBindingUsers.value.forEach((row) => {
+      if (selectedBindingUsers.value.includes(Number(row.id)))
+        userBindingTable.value?.toggleRowSelection(row, true)
+    })
+  } finally {
+    restoringBindingSelections.value = false
+  }
 }
 async function savePackage() {
   try {

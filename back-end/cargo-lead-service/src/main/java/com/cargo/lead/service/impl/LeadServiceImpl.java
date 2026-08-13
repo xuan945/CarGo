@@ -10,9 +10,12 @@ import com.cargo.lead.dto.FollowLeadRequest;
 import com.cargo.lead.dto.LeadDetailResponse;
 import com.cargo.lead.dto.LeadPageResponse;
 import com.cargo.lead.dto.LeadResponse;
+import com.cargo.lead.dto.AbacDataScope;
 import com.cargo.lead.entity.SalesLead;
 import com.cargo.lead.repository.SalesLeadRepository;
 import com.cargo.lead.service.LeadService;
+import com.cargo.lead.service.LeadAbacResponseMapper;
+import com.cargo.lead.token.AccessTokenVerifier;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -87,6 +90,87 @@ public class LeadServiceImpl implements LeadService {
         lead.setStatus("NEW");
         lead.setVersion(0L);
         return toResponse(lead);
+    }
+
+    /** 解析线索 ABAC 范围并在 Repository 查询中应用组织和用户条件。 */
+    @Override
+    public LeadPageResponse listManaged(
+            AccessTokenVerifier.CurrentUser user, long requestedOrganizationId, String status,
+            int page, int pageSize, String requestId, String clientIp, String userAgent
+    ) {
+        var context = organizationMembershipClient.getAbacContext(user.tenantId(), user.userId());
+        AbacDataScope scope = requireScope(user, context, requestedOrganizationId, requestId);
+        boolean mayManageAnyLead = permissionClient.allowed(
+                user, "sales_lead:assign", context.organizationId());
+        LeadPageResponse result = list(
+                user.tenantId(), user.userId(), scope.organizationIds(),
+                scope.userRestrictedOrganizationIds(), status, page, pageSize,
+                scope.userField(), scope.userId(), mayManageAnyLead);
+        var masks = permissionClient.resolveFieldMasks(
+                user.userId(), user.tenantId(), context, requestId, clientIp, userAgent);
+        return new LeadPageResponse(
+                result.items().stream().map(item -> LeadAbacResponseMapper.mask(item, masks)).toList(),
+                result.total(), result.page(), result.pageSize());
+    }
+
+    /** 单条详情在 Service 内完成行级校验和列级遮蔽。 */
+    @Override
+    public LeadDetailResponse detailManaged(
+            AccessTokenVerifier.CurrentUser user, long id, String requestId, String clientIp, String userAgent
+    ) {
+        SalesLead lead = repository.find(id, user.tenantId()).orElseThrow(this::notFound);
+        var context = organizationMembershipClient.getAbacContext(user.tenantId(), user.userId());
+        AbacDataScope scope = requireScope(user, context, lead.getOrganizationId(), requestId);
+        boolean mayManageAnyLead = permissionClient.allowed(
+                user, "sales_lead:assign", context.organizationId());
+        LeadDetailResponse result = detail(
+                user.tenantId(), user.userId(), id,
+                scope.requiresUserMatch(lead.getOrganizationId()) ? scope.userField() : null,
+                scope.userId(), mayManageAnyLead);
+        return LeadAbacResponseMapper.mask(result, permissionClient.resolveFieldMasks(
+                user.userId(), user.tenantId(), context, requestId, clientIp, userAgent));
+    }
+
+    @Override
+    public LeadDetailResponse assignManaged(
+            AccessTokenVerifier.CurrentUser user, long id, String requestId, AssignLeadRequest request,
+            String clientIp, String userAgent
+    ) {
+        SalesLead lead = repository.find(id, user.tenantId()).orElseThrow(this::notFound);
+        var context = organizationMembershipClient.getAbacContext(user.tenantId(), user.userId());
+        requireScope(user, context, lead.getOrganizationId(), requestId);
+        LeadDetailResponse result = assign(user.tenantId(), user.userId(), id, requestId, request);
+        return LeadAbacResponseMapper.mask(result, permissionClient.resolveFieldMasks(
+                user.userId(), user.tenantId(), context, requestId, clientIp, userAgent));
+    }
+
+    @Override
+    public LeadResponse followManaged(
+            AccessTokenVerifier.CurrentUser user, long id, String requestId, FollowLeadRequest request
+    ) {
+        SalesLead lead = repository.find(id, user.tenantId()).orElseThrow(this::notFound);
+        var context = organizationMembershipClient.getAbacContext(user.tenantId(), user.userId());
+        AbacDataScope scope = requireScope(user, context, lead.getOrganizationId(), requestId);
+        boolean mayManageAnyLead = permissionClient.allowed(
+                user, "sales_lead:assign", context.organizationId());
+        return follow(
+                user.tenantId(), user.userId(), id, requestId, request,
+                scope.requiresUserMatch(lead.getOrganizationId()) ? scope.userField() : null,
+                scope.userId(), mayManageAnyLead);
+    }
+
+    private AbacDataScope requireScope(
+            AccessTokenVerifier.CurrentUser user,
+            com.cargo.lead.dto.OrganizationAbacContext context,
+            long targetOrganizationId,
+            String requestId
+    ) {
+        AbacDataScope scope = permissionClient.resolveDataScope(user, context, requestId);
+        if (!scope.organizationIds().contains(targetOrganizationId)) {
+            throw new BusinessException(
+                    "POLICY_DENIED", "当前用户没有访问目标组织线索的权限", HttpStatus.FORBIDDEN);
+        }
+        return scope;
     }
 
     /**

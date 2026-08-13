@@ -1,7 +1,10 @@
 package com.cargo.permission.controller;
 
 import com.cargo.common.api.ApiResponse;
-import com.cargo.permission.repository.PermissionConfigurationRepository.PermissionPair;
+import com.cargo.common.observability.AuditOperation;
+import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacAuthorizationContext;
+import com.cargo.permission.dto.PermissionPair;
 import com.cargo.permission.dto.AuthorizationCheckRequest;
 import com.cargo.permission.dto.AuthorizationCheckResponse;
 import com.cargo.permission.dto.CurrentPermissionCheckRequest;
@@ -9,7 +12,6 @@ import com.cargo.permission.dto.LeadAssigneePermissionRequest;
 import com.cargo.permission.dto.LeadAssigneePermissionResponse;
 import com.cargo.permission.service.AuthorizationService;
 import com.cargo.permission.service.PermissionConfigurationService;
-import com.cargo.permission.service.PermissionGuard;
 import com.cargo.permission.token.AccessTokenVerifier;
 import com.cargo.permission.token.CurrentUser;
 import java.util.List;
@@ -36,13 +38,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class PermissionPolicyController {
     private final PermissionConfigurationService service;
     private final AccessTokenVerifier verifier;
-    private final PermissionGuard guard;
     private final AuthorizationService authorizationService;
 
     /** 创建租户 RBAC 策略控制器 */
     public PermissionPolicyController(PermissionConfigurationService service, AccessTokenVerifier verifier,
-                                      PermissionGuard guard, AuthorizationService authorizationService) {
-        this.service=service; this.verifier=verifier; this.guard=guard; this.authorizationService=authorizationService;
+                                      AuthorizationService authorizationService) {
+        this.service=service; this.verifier=verifier; this.authorizationService=authorizationService;
     }
 
     /**
@@ -103,33 +104,44 @@ public class PermissionPolicyController {
 
     /** 获取租户可选平台资源、动作和 ABAC 元数据 */
     @GetMapping("/catalog")
+    @RequirePermission("permission:admin")
+    @AuditOperation(action = "PERMISSION_CATALOG_VIEWED", resourceType = "permission")
     public ApiResponse<?> getCatalog(@RequestHeader("Authorization") String authorization,
                                      @RequestHeader(value="X-Request-Id",required=false) String requestId) {
-        requireAdmin(authorization);
         return ApiResponse.success(service.getModel(), resolve(requestId));
     }
 
     /** 获取一个角色当前的资源动作权限 */
     @GetMapping("/roles/{roleId}")
+    @RequirePermission("permission:admin")
+    @AuditOperation(
+            action = "ROLE_PERMISSION_VIEWED",
+            resourceType = "role_permission",
+            resourceIdVariable = "roleId"
+    )
     public ApiResponse<List<PermissionPair>> getRolePermissions(@RequestHeader("Authorization") String authorization,
                                                                 @RequestHeader(value="X-Request-Id",required=false) String requestId,
                                                                 @PathVariable long roleId) {
-        CurrentUser user=requireAdmin(authorization);
+        CurrentUser user=RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
         return ApiResponse.success(service.getRolePermissions(user.tenantId(),roleId),resolve(requestId));
     }
 
     /** 覆盖保存一个角色的资源动作权限 */
     @PutMapping("/roles/{roleId}")
+    @RequirePermission("permission:admin")
+    @AuditOperation(
+            action = "ROLE_PERMISSION_REPLACED",
+            resourceType = "role_permission",
+            resourceIdVariable = "roleId"
+    )
     public ApiResponse<Void> saveRolePermissions(@RequestHeader("Authorization") String authorization,
                                                  @RequestHeader(value="X-Request-Id",required=false) String requestId,
                                                  @PathVariable long roleId,@RequestBody List<PermissionPair> request) {
-        CurrentUser user=requireAdmin(authorization);
+        CurrentUser user=RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
         service.replaceRolePermissions(user.tenantId(),roleId,request);
         return ApiResponse.success(null,resolve(requestId));
     }
 
-    /** 校验租户权限管理员固定边界 */
-    private CurrentUser requireAdmin(String authorization) { CurrentUser user=verifier.verify(authorization); guard.requirePermissionAdministrator(user); return user; }
     /** 解析请求追踪 ID */
     private String resolve(String requestId) { return requestId==null||requestId.isBlank()?UUID.randomUUID().toString():requestId; }
 }

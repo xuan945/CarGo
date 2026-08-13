@@ -1,0 +1,2 @@
+com.cargo.common.security.RbacAuthorizationAutoConfiguration
+com.cargo.common.observability.ObservabilityAutoConfiguration

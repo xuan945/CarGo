@@ -36,7 +36,7 @@ DELETE FROM permission_outbox_event;
 DELETE FROM platform_audit_log;
 
 UPDATE user_account
-SET tenant_id=1,status='ACTIVE',deleted_at=NULL,token_version=token_version+1
+SET status='ACTIVE',deleted_at=NULL,token_version=token_version+1
 WHERE id=1;
 
 INSERT INTO tenant(id,tenant_code,name,tenant_type,status,created_at,updated_at,deleted_at)

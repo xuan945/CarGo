@@ -54,8 +54,7 @@ DELETE FROM permission_schema_snapshot;
 DELETE FROM tenant WHERE id <> 1;
 
 UPDATE user_account
-SET tenant_id = 1,
-    status = 'ACTIVE',
+SET status = 'ACTIVE',
     deleted_at = NULL,
     token_version = token_version + 1
 WHERE id = 1;

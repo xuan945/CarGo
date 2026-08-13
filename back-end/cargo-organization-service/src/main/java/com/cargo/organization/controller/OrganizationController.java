@@ -1,6 +1,8 @@
 package com.cargo.organization.controller;
 
 import com.cargo.common.api.ApiResponse;
+import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.organization.dto.AddMembershipRequest;
 import com.cargo.organization.dto.BatchAddMembershipRequest;
 import com.cargo.organization.dto.CreateOrganizationRequest;
@@ -20,7 +22,6 @@ import com.cargo.organization.dto.TenantUserSummaryResponse;
 import com.cargo.organization.dto.LeadAssigneeCandidateResponse;
 import com.cargo.organization.entity.Organization;
 import com.cargo.organization.service.OrganizationService;
-import com.cargo.organization.token.AccessTokenVerifier;
 import com.cargo.organization.token.CurrentUser;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -47,18 +48,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 public class OrganizationController {
     private final OrganizationService organizationService;
-    private final AccessTokenVerifier accessTokenVerifier;
 
     /**
      * 创建组织接口控制器。
      * Spring 注入组织业务服务和 access token 校验组件。
      */
-    public OrganizationController(
-            OrganizationService organizationService,
-            AccessTokenVerifier accessTokenVerifier
-    ) {
+    public OrganizationController(OrganizationService organizationService) {
         this.organizationService = organizationService;
-        this.accessTokenVerifier = accessTokenVerifier;
     }
 
     /**
@@ -66,23 +62,25 @@ public class OrganizationController {
      * 该平台级入口只接受已认证的平台超级管理员 JWT，密码不回显。
      */
     @PostMapping("/platform/tenants")
+    @RequirePermission("platform:tenant:create")
     public ApiResponse<TenantProvisionResponse> createTenant(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @Valid @RequestBody CreateTenantRequest request
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         TenantProvisionResponse tenant = organizationService.createTenant(currentUser, request);
         return ApiResponse.success(tenant, resolveRequestId(requestId));
     }
 
     /** 查询平台租户与用户页面可选择的租户 */
     @GetMapping("/platform/tenants")
+    @RequirePermission("platform:tenant:create")
     public ApiResponse<List<TenantSummaryResponse>> getTenants(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         return ApiResponse.success(
                 organizationService.getTenants(currentUser),
                 resolveRequestId(requestId)
@@ -91,12 +89,13 @@ public class OrganizationController {
 
     /** 平台超级管理员创建普通用户并加入指定租户根组织 */
     @PostMapping("/platform/users")
+    @RequirePermission("platform:tenant:create")
     public ApiResponse<CreatedTenantUserResponse> createTenantUser(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @Valid @RequestBody CreateTenantUserRequest request
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         return ApiResponse.success(
                 organizationService.createTenantUser(currentUser, request),
                 resolveRequestId(requestId)
@@ -105,12 +104,13 @@ public class OrganizationController {
 
     /** 为租户开通页搜索首个管理员，支持 ID、登录账号及姓名。 */
     @GetMapping("/platform/users")
+    @RequirePermission("platform:tenant:create")
     public ApiResponse<List<TenantUserSummaryResponse>> searchPlatformUsers(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @RequestParam String keyword
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         return ApiResponse.success(
                 organizationService.searchPlatformUsers(currentUser, keyword),
                 resolveRequestId(requestId)
@@ -122,45 +122,48 @@ public class OrganizationController {
      * 租户范围从 Authorization 请求头中的 access token 获取。
      */
     @GetMapping("/organizations/tree")
+    @RequirePermission("organization:read")
     public ApiResponse<List<OrganizationTreeNode>> getTree(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
-        // 验证 jwt 有效性并获取当前用户信息
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         List<OrganizationTreeNode> tree = organizationService.getTree(currentUser);
         return ApiResponse.success(tree, resolveRequestId(requestId));
     }
 
     /** 返回当前用户的可切换组织上下文，不能用全量组织树替代。 */
     @GetMapping("/organizations/my-contexts")
+    @RequirePermission("organization:read")
     public ApiResponse<List<OrganizationContextResponse>> getMyContexts(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         return ApiResponse.success(organizationService.getMyContexts(currentUser), resolveRequestId(requestId));
     }
 
     /** 权限配置器的租户成员检索；空关键词返回当前租户全部账号。 */
     @GetMapping("/organizations/users")
+    @RequirePermission("organization:read")
     public ApiResponse<List<TenantUserSummaryResponse>> getTenantUsers(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @RequestParam(required = false) String keyword
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         return ApiResponse.success(organizationService.getTenantUsers(currentUser, keyword), resolveRequestId(requestId));
     }
 
     /** 线索管理的负责人候选人，仅返回当前组织及子组织的启用成员。 */
     @GetMapping("/organizations/{organizationId}/lead-assignee-candidates")
+    @RequirePermission("sales_lead:assign")
     public ApiResponse<List<LeadAssigneeCandidateResponse>> getLeadAssigneeCandidates(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long organizationId
     ) {
-        CurrentUser currentUser=accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         return ApiResponse.success(
                 organizationService.getLeadAssigneeCandidates(currentUser,organizationId),
                 resolveRequestId(requestId)
@@ -169,23 +172,25 @@ public class OrganizationController {
 
     /** 角色绑定成员选择器：按产品规则检索全量启用用户。 */
     @GetMapping("/organizations/users/search")
+    @RequirePermission("organization:read")
     public ApiResponse<List<TenantUserSummaryResponse>> searchAllUsers(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @RequestParam String keyword
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         return ApiResponse.success(organizationService.searchAllUsers(currentUser, keyword), resolveRequestId(requestId));
     }
 
     /** 将全量用户选择器中的账号加入当前租户；允许先处于未分配组织状态。 */
     @PostMapping("/organizations/users/{userId}/tenant-membership")
+    @RequirePermission("organization:update")
     public ApiResponse<Void> addUserToCurrentTenant(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long userId
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         organizationService.addUserToCurrentTenant(currentUser, userId);
         return ApiResponse.success(null, resolveRequestId(requestId));
     }
@@ -195,13 +200,13 @@ public class OrganizationController {
      * 父组织和组织类型由业务服务进行校验。
      */
     @PostMapping("/organizations")
+    @RequirePermission("organization:create")
     public ApiResponse<Organization> createOrganization(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @Valid @RequestBody CreateOrganizationRequest request
     ) {
-        // 验证 jwt 有效性并获取当前用户信息
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         Organization organization = organizationService.createOrganization(currentUser, request);
         return ApiResponse.success(organization, resolveRequestId(requestId));
     }
@@ -211,14 +216,14 @@ public class OrganizationController {
      * 使用版本号避免并发覆盖他人的修改。
      */
     @PatchMapping("/organizations/{organizationId}")
+    @RequirePermission("organization:update")
     public ApiResponse<Organization> updateOrganization(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long organizationId,
             @Valid @RequestBody UpdateOrganizationRequest request
     ) {
-        // 验证 jwt 有效性并获取当前用户信息
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         Organization organization = organizationService.updateOrganization(
                 currentUser,
                 organizationId,
@@ -232,13 +237,14 @@ public class OrganizationController {
      * 业务服务会检测循环引用并重算整棵子树路径。
      */
     @PatchMapping("/organizations/{organizationId}/parent")
+    @RequirePermission("organization:move")
     public ApiResponse<Organization> moveOrganization(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long organizationId,
             @Valid @RequestBody MoveOrganizationRequest request
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         Organization organization = organizationService.moveOrganization(currentUser, organizationId, request);
         return ApiResponse.success(organization, resolveRequestId(requestId));
     }
@@ -248,6 +254,7 @@ public class OrganizationController {
      * 可按成员状态筛选，状态为空时返回全部未删除成员。
      */
     @GetMapping("/organizations/{organizationId}/memberships")
+    @RequirePermission("organization:read")
     public ApiResponse<OrganizationMembershipPageResponse> getMemberships(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -256,7 +263,7 @@ public class OrganizationController {
             @RequestParam(defaultValue = "20") int pageSize,
             @RequestParam(required = false) String status
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         OrganizationMembershipPageResponse memberships = organizationService.getMemberships(
                 currentUser,
                 organizationId,
@@ -272,13 +279,14 @@ public class OrganizationController {
      * 组织租户归属与角色有效性由业务服务校验。
      */
     @PostMapping("/organizations/{organizationId}/memberships")
+    @RequirePermission("organization:update")
     public ApiResponse<OrganizationMembershipResponse> addMembership(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long organizationId,
             @Valid @RequestBody AddMembershipRequest request
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         OrganizationMembershipResponse membership = organizationService.addMembership(currentUser, organizationId, request);
         return ApiResponse.success(membership, resolveRequestId(requestId));
     }
@@ -288,13 +296,14 @@ public class OrganizationController {
      * 服务端固定写入顺序，避免前端并发请求引发成员唯一索引死锁。
      */
     @PostMapping("/organizations/{organizationId}/memberships/batch")
+    @RequirePermission("organization:update")
     public ApiResponse<List<OrganizationMembershipResponse>> addMemberships(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long organizationId,
             @Valid @RequestBody BatchAddMembershipRequest request
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         return ApiResponse.success(
                 organizationService.addMemberships(currentUser, organizationId, request),
                 resolveRequestId(requestId)
@@ -306,13 +315,14 @@ public class OrganizationController {
      * 成员状态由业务服务使用版本号更新。
      */
     @PatchMapping("/memberships/{membershipId}/status")
+    @RequirePermission("organization:update")
     public ApiResponse<OrganizationMembershipResponse> updateMembershipStatus(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long membershipId,
             @Valid @RequestBody UpdateMembershipStatusRequest request
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         OrganizationMembershipResponse membership = organizationService.updateMembershipStatus(currentUser, membershipId, request);
         return ApiResponse.success(membership, resolveRequestId(requestId));
     }
@@ -322,12 +332,13 @@ public class OrganizationController {
      * 不删除认证服务中的用户账号。
      */
     @DeleteMapping("/memberships/{membershipId}")
+    @RequirePermission("organization:update")
     public ApiResponse<Void> removeMembership(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long membershipId
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         organizationService.removeMembership(currentUser, membershipId);
         return ApiResponse.success(null, resolveRequestId(requestId));
     }
@@ -337,13 +348,14 @@ public class OrganizationController {
      * 版本号用于拒绝过期的删除请求。
      */
     @DeleteMapping("/organizations/{organizationId}")
+    @RequirePermission("organization:delete")
     public ApiResponse<Void> deleteOrganization(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @PathVariable long organizationId,
             @RequestParam long version
     ) {
-        CurrentUser currentUser = accessTokenVerifier.verify(authorizationHeader);
+        CurrentUser currentUser = currentUser();
         organizationService.deleteOrganization(currentUser, organizationId, version);
         return ApiResponse.success(null, resolveRequestId(requestId));
     }
@@ -357,5 +369,13 @@ public class OrganizationController {
             return UUID.randomUUID().toString();
         }
         return requestId;
+    }
+
+    /**
+     * 返回权限切面已完成 token 校验后写入请求上下文的用户身份。
+     * Controller 不再次解析 JWT，确保一次请求只经过一次认证与 RBAC 决策。
+     */
+    private CurrentUser currentUser() {
+        return RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
     }
 }

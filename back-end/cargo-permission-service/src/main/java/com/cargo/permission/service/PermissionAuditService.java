@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 调用方应在业务事务内写入成功审计，使业务状态与审计事件保持原子提交。
  */
 @Service
-public class PermissionAuditService {
+public class PermissionAuditService implements PermissionAuditOperations {
     private final PermissionOutboxRepository outboxRepository;
 
     /** 创建权限中心审计服务并注入 Outbox 仓储。 */

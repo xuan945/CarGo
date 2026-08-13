@@ -28,13 +28,20 @@ public class PermissionClient {
         this.client = RestClient.builder().baseUrl(properties.permissionBaseUrl()).build();
     }
 
-    public void require(CurrentUser user, String action, Long organizationId) {
-        if (!allowed(user, action, organizationId)) {
+    public Decision require(CurrentUser user, String action, Long organizationId) {
+        Decision decision = check(user, action, organizationId);
+        if (!decision.allowed()) {
             throw new BusinessException("POLICY_DENIED", "当前用户没有拍卖操作权限", HttpStatus.FORBIDDEN);
         }
+        return decision;
     }
 
     public boolean allowed(CurrentUser user, String action, Long organizationId) {
+        return check(user, action, organizationId).allowed();
+    }
+
+    /** 请求权限中心，并保留决策原因供后续 ABAC 识别平台超级管理员。 */
+    private Decision check(CurrentUser user, String action, Long organizationId) {
         try {
             Decision decision = client.post()
                     .uri("/internal/authorization/check")
@@ -42,7 +49,7 @@ public class PermissionClient {
                     .body(new Check(user.userId(), user.tenantId(), action, resourceType(action), organizationId))
                     .retrieve()
                     .body(Decision.class);
-            return decision != null && decision.allowed();
+            return decision == null ? new Decision(false, "POLICY_DENIED") : decision;
         } catch (Exception exception) {
             throw new BusinessException(
                     "PERMISSION_SERVICE_UNAVAILABLE",
@@ -165,7 +172,7 @@ public class PermissionClient {
         return action.substring(0, separatorIndex);
     }
 
-    private record Decision(boolean allowed, String reason) { }
+    public record Decision(boolean allowed, String reason) { }
     private record AbacRequest(
             long userId, long tenantId, long organizationId,
             List<Long> ancestorOrganizationIds, List<Long> descendantOrganizationIds,

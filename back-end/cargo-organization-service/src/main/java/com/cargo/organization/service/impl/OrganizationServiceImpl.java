@@ -104,7 +104,6 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional
     public TenantProvisionResponse createTenant(CurrentUser currentUser, CreateTenantRequest request) {
-        permissionClient.requirePlatformSuperAdmin(currentUser);
         String tenantCode = request.tenantCode().trim();
         if (tenantRepository.findByCode(tenantCode).isPresent()) {
             throw new BusinessException("TENANT_CODE_EXISTS", "租户编码已存在", HttpStatus.CONFLICT);
@@ -164,7 +163,6 @@ public class OrganizationServiceImpl implements OrganizationService {
     /** 查询平台可管理的租户列表 */
     @Override
     public List<TenantSummaryResponse> getTenants(CurrentUser currentUser) {
-        permissionClient.requirePlatformSuperAdmin(currentUser);
         return tenantRepository.findAll().stream()
                 .map(tenant -> new TenantSummaryResponse(
                         tenant.getId(), tenant.getTenantCode(), tenant.getName(), tenant.getTenantType(), tenant.getStatus()
@@ -179,7 +177,6 @@ public class OrganizationServiceImpl implements OrganizationService {
             CurrentUser currentUser,
             CreateTenantUserRequest request
     ) {
-        permissionClient.requirePlatformSuperAdmin(currentUser);
         if (request.tenantId() == null) {
             return authAccountClient.createTenantUser(request);
         }
@@ -192,45 +189,18 @@ public class OrganizationServiceImpl implements OrganizationService {
 
     @Override
     public List<TenantUserSummaryResponse> searchPlatformUsers(CurrentUser currentUser, String keyword) {
-        permissionClient.requirePlatformSuperAdmin(currentUser);
         return authAccountClient.searchActiveUsers(keyword);
     }
 
     @Override
     public List<TenantUserSummaryResponse> getTenantUsers(CurrentUser currentUser, String keyword) {
-        // 先确定调用者可以读取的组织范围，禁止门店角色获取整个租户的用户目录。
-        List<Organization> organizations = organizationRepository.findAllByTenantId(currentUser.tenantId());
-        boolean canReadWholeTenant = permissionClient.isAllowed(currentUser, "organization:read", null);
-        if (canReadWholeTenant) {
-            // 租户管理员需要看到已加入租户但尚未分配组织的成员，便于重新挂载。
-            return authAccountClient.findTenantUsers(currentUser.tenantId(), keyword);
-        }
-        List<Organization> readableOrganizations = organizations.stream()
-                .filter(organization -> permissionClient.isAllowed(
-                        currentUser,
-                        "organization:read",
-                        organization.getId()
-                ))
-                .toList();
-        if (readableOrganizations.isEmpty()) {
-            throw new BusinessException("PERMISSION_DENIED", "当前用户没有查看组织成员的权限", HttpStatus.FORBIDDEN);
-        }
-
-        // 仅返回可读取组织中的有效成员，账号详情仍由认证服务统一提供。
-        Set<Long> readableUserIds = new HashSet<>();
-        for (Organization organization : readableOrganizations) {
-            membershipRepository.findActiveByOrganizationId(organization.getId())
-                    .forEach(membership -> readableUserIds.add(membership.getUserId()));
-        }
-        return authAccountClient.findTenantUsers(currentUser.tenantId(), keyword).stream()
-                .filter(user -> readableUserIds.contains(user.id()))
-                .toList();
+        // RBAC 已由接口切面校验，用户目录只按当前激活租户隔离
+        return authAccountClient.findTenantUsers(currentUser.tenantId(), keyword);
     }
 
     /** 查询当前组织及有效子组织中可用于线索分配的启用成员。 */
     @Override
     public List<LeadAssigneeCandidateResponse> getLeadAssigneeCandidates(CurrentUser currentUser, long organizationId) {
-        permissionClient.requirePermission(currentUser, "sales_lead:assign", organizationId);
         Organization root=requireOrganization(currentUser.tenantId(),organizationId);
         Map<Long,Organization> organizations=organizationRepository.findAllByTenantId(currentUser.tenantId()).stream()
                 .collect(java.util.stream.Collectors.toMap(Organization::getId,item -> item));
@@ -266,7 +236,6 @@ public class OrganizationServiceImpl implements OrganizationService {
 
     @Override
     public void addUserToCurrentTenant(CurrentUser currentUser, long userId) {
-        permissionClient.requirePermissionAdministrator(currentUser);
         // 内部认证服务会校验账号启用状态，并通过幂等写入建立租户成员关系。
         authAccountClient.addUserToTenant(userId, currentUser.tenantId());
     }
@@ -279,10 +248,6 @@ public class OrganizationServiceImpl implements OrganizationService {
     public List<OrganizationTreeNode> getTree(CurrentUser currentUser) {
         // 只读取当前 access token 所属租户的组织，防止跨租户树泄露
         List<Organization> organizations = organizationRepository.findAllByTenantId(currentUser.tenantId());
-        boolean canReadWholeTenant = permissionClient.isAllowed(currentUser, "organization:read", null);
-        if (!canReadWholeTenant) {
-            organizations = filterReadableOrganizations(currentUser, organizations);
-        }
         Map<Long, OrganizationTreeNode> nodesById = new HashMap<>();
         List<OrganizationTreeNode> roots = new ArrayList<>();
 
@@ -331,8 +296,6 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional
     public Organization createOrganization(CurrentUser currentUser, CreateOrganizationRequest request) {
-        // 新建节点前由权限中心检查租户范围的创建权限
-        permissionClient.requirePermission(currentUser, "organization:create", request.parentId());
         // 先规范化类型，避免同一枚举因大小写产生不同数据
         String orgType = request.orgType().trim().toUpperCase();
         if (!ORGANIZATION_TYPES.contains(orgType)) {
@@ -407,8 +370,7 @@ public class OrganizationServiceImpl implements OrganizationService {
             long organizationId,
             AddMembershipRequest request
     ) {
-        // 添加成员前由权限中心校验目标组织范围
-        permissionClient.requirePermissionAdministrator(currentUser);
+        // RBAC 由 Controller 注解切面完成；本方法只校验租户和组织数据边界。
         // 检测组织和角色均属于当前租户
         requireWritableOrganization(currentUser.tenantId(), organizationId);
 
@@ -429,7 +391,6 @@ public class OrganizationServiceImpl implements OrganizationService {
             long organizationId,
             BatchAddMembershipRequest request
     ) {
-        permissionClient.requirePermissionAdministrator(currentUser);
         requireWritableOrganization(currentUser.tenantId(), organizationId);
 
         List<Long> userIds = request.userIds().stream().distinct().sorted().toList();
@@ -494,8 +455,6 @@ public class OrganizationServiceImpl implements OrganizationService {
             long organizationId,
             UpdateOrganizationRequest request
     ) {
-        // 编辑组织前由权限中心校验目标组织范围
-        permissionClient.requirePermission(currentUser, "organization:update", organizationId);
         // 先读取目标组织，确保它属于当前租户
         Organization organization = requireOrganization(currentUser.tenantId(), organizationId);
         // 乐观锁防止并发覆盖
@@ -568,10 +527,9 @@ public class OrganizationServiceImpl implements OrganizationService {
             long membershipId,
             UpdateMembershipStatusRequest request
     ) {
-        // 成员-组织关系表中查找成员关系是否存在，并验证当前管理员用户是否有权限
+        // 成员-组织关系表中查找成员关系；RBAC 已在 Controller 入口完成。
         OrganizationUserMembership membershipForPermission = membershipRepository.findById(membershipId)
                 .orElseThrow(this::memberNotFound);
-        permissionClient.requirePermissionAdministrator(currentUser);
         // 通过成员所属组织复核租户边界
         OrganizationUserMembership membership = membershipForPermission;
         requireWritableOrganization(currentUser.tenantId(), membership.getOrganizationId());
@@ -597,10 +555,9 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional
     public void removeMembership(CurrentUser currentUser, long membershipId) {
-        // 移除成员前由权限中心校验成员所属组织范围
+        // 移除成员的 RBAC 在 Controller 入口完成。
         OrganizationUserMembership membershipForPermission = membershipRepository.findById(membershipId)
                 .orElseThrow(this::memberNotFound);
-        permissionClient.requirePermissionAdministrator(currentUser);
         // 成员所属组织必须属于当前租户
         OrganizationUserMembership membership = membershipForPermission;
         requireWritableOrganization(currentUser.tenantId(), membership.getOrganizationId());
@@ -618,8 +575,6 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional
     public void deleteOrganization(CurrentUser currentUser, long organizationId, long version) {
-        // 删除组织前由权限中心校验目标组织范围
-        permissionClient.requirePermission(currentUser, "organization:delete", organizationId);
         // 先读取组织并校验请求版本
         Organization organization = requireWritableOrganization(currentUser.tenantId(), organizationId);
         if (organization.getVersion() != version) {
@@ -651,8 +606,6 @@ public class OrganizationServiceImpl implements OrganizationService {
             long organizationId,
             MoveOrganizationRequest request
     ) {
-        // 移动组织前由权限中心校验源组织范围
-        permissionClient.requirePermission(currentUser, "organization:move", organizationId);
         // 读取源组织并先拒绝过期的编辑版本
         Organization source = requireWritableOrganization(currentUser.tenantId(), organizationId);
         if (source.getVersion() != request.version()) {
@@ -661,9 +614,6 @@ public class OrganizationServiceImpl implements OrganizationService {
 
         // 根节点移动不需要父节点，非根节点必须是当前租户启用组织
         Organization targetParent = findWritableParent(currentUser.tenantId(), request.parentId());
-        if (targetParent != null) {
-            permissionClient.requirePermission(currentUser, "organization:move", targetParent.getId());
-        }
         // 目标父节点不能是自身或自身的后代节点
         if (targetParent != null && targetParent.getPath().startsWith(source.getPath())) {
             throw organizationMoveCycle();
@@ -704,8 +654,6 @@ public class OrganizationServiceImpl implements OrganizationService {
             int pageSize,
             String status
     ) {
-        // 成员列表遵循目标组织的读取范围，不要求权限配置器管理员身份。
-        permissionClient.requirePermission(currentUser, "organization:read", organizationId);
         requireOrganization(currentUser.tenantId(), organizationId);
         if (page < 1 || pageSize < 1 || pageSize > 100) {
             throw invalidPagination();
@@ -870,40 +818,6 @@ public class OrganizationServiceImpl implements OrganizationService {
         if (inactiveCount > 0) {
             throw parentOrganizationDisabled();
         }
-    }
-
-    /**
-     * 校验请求中的角色列表。
-     * 角色必须属于当前租户或是平台内置角色，并且不能重复。
-     */
-    /**
-     * 过滤用户可读取的组织，同时保留构建树路径所需的祖先节点
-     */
-    private List<Organization> filterReadableOrganizations(
-            CurrentUser currentUser,
-            List<Organization> organizations
-    ) {
-        Map<Long, Organization> organizationsById = new HashMap<>();
-        Set<Long> visibleOrganizationIds = new HashSet<>();
-        for (Organization organization : organizations) {
-            organizationsById.put(organization.getId(), organization);
-            if (permissionClient.isAllowed(currentUser, "organization:read", organization.getId())) {
-                visibleOrganizationIds.add(organization.getId());
-            }
-        }
-
-        // 授权节点的祖先只用于维持树结构，不会带出未授权兄弟节点
-        Set<Long> nodesToVisit = new HashSet<>(visibleOrganizationIds);
-        for (Long organizationId : nodesToVisit) {
-            Organization current = organizationsById.get(organizationId);
-            while (current != null && current.getParentId() != null) {
-                visibleOrganizationIds.add(current.getParentId());
-                current = organizationsById.get(current.getParentId());
-            }
-        }
-        return organizations.stream()
-                .filter(organization -> visibleOrganizationIds.contains(organization.getId()))
-                .toList();
     }
 
     /**

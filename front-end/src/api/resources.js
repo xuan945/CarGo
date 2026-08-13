@@ -41,7 +41,8 @@ export const preOwnedApi = {
   detail: (id) => query(`/pre-owned-vehicles/${id}`),
   create: (data) => post('/pre-owned-vehicles', data),
   update: (id, data) => patch(`/pre-owned-vehicles/${id}`, data),
-  updateReport: (id, report) => http.put(`/pre-owned-vehicles/${id}/inspection-report`, { report }).then(unwrap),
+  updateReport: (id, report, version) =>
+    http.put(`/pre-owned-vehicles/${id}/inspection-report`, { report, version }).then(unwrap),
   publish: (id, version) => post(`/pre-owned-vehicles/${id}/publish`, { version }),
   unpublish: (id, version) => post(`/pre-owned-vehicles/${id}/unpublish`, { version }),
   remove: (id, version) => http.delete(`/pre-owned-vehicles/${id}`, { data: { version } }).then(unwrap),

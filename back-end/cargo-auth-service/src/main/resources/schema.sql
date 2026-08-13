@@ -1,7 +1,6 @@
 -- 认证服务最小账号表：组织、角色等数据由后续独立服务维护。
 CREATE TABLE IF NOT EXISTS user_account (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  tenant_id BIGINT UNSIGNED NOT NULL,
   username VARCHAR(64) NOT NULL,
   full_name VARCHAR(64) NULL,
   password_hash VARCHAR(100) NOT NULL,

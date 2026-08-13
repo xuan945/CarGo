@@ -17,7 +17,7 @@ import com.cargo.permission.repository.PermissionConfigurationRepository;
 import com.cargo.permission.repository.PermissionRoleRepository;
 import com.cargo.permission.repository.SchemaScanRepository;
 import com.cargo.permission.repository.TenantSensitiveFieldRepository;
-import com.cargo.permission.repository.PermissionConfigurationRepository.PermissionPair;
+import com.cargo.permission.dto.PermissionPair;
 import com.cargo.permission.service.PermissionConfigurationService;
 import com.cargo.permission.service.AbacOrganizationScopeResolver;
 import com.cargo.permission.casbin.CasbinPolicyReloader;
@@ -406,12 +406,23 @@ public class PermissionConfigurationServiceImpl implements PermissionConfigurati
         if(repository.countAbacEnabledResource(resourceType)==0) {
             return emptyResolve("ABAC_NOT_ENABLED", true, null);
         }
-        // 租户超级管理员拥有当前租户完整的数据管理范围，不受普通权限包绑定限制
+        // 权限包选择始终以当前用户及其组织祖先为起点。即使租户管理员跳过行级
+        // 范围限制，也仍要使用最近权限包的列级环境规则和敏感字段配置。
+        Long packageId = resolveNearestPackage(request);
+
+        // 租户超级管理员拥有当前租户完整的数据管理范围，但不是敏感字段的免遮蔽
+        // 白名单；若存在最近权限包，继续返回其列级脱敏指令。
         if (repository.countTenantAdministrator(request.tenantId(), request.userId()) > 0) {
+            List<AbacResolveResponse.FieldMask> masks = packageId == null
+                    ? List.of()
+                    : repository.findResolvedColumns(request.tenantId(), packageId, resourceType).stream()
+                    .map(column -> new AbacResolveResponse.FieldMask(
+                            column.fieldName(), effectiveMask(column, request)))
+                    .toList();
             return new AbacResolveResponse(
                     true,
                     "TENANT_SUPER_ADMIN",
-                    null,
+                    packageId,
                     null,
                     null,
                     "MULTI_DIRECTION",
@@ -421,12 +432,10 @@ public class PermissionConfigurationServiceImpl implements PermissionConfigurati
                     null,
                     new ArrayList<>(safe(request.tenantOrganizationIds())),
                     List.of(),
-                    List.of(),
+                    masks,
                     null
             );
         }
-        Long packageId=repository.findUserPackage(request.tenantId(),request.userId()).orElse(null);
-        if(packageId==null) for(Long organizationId : orderedOrganizations(request)) { packageId=repository.findOrganizationPackage(request.tenantId(),organizationId).orElse(null); if(packageId!=null) break; }
         if(packageId==null) return emptyResolve("ABAC_PACKAGE_NOT_FOUND", false, null);
         var row=repository.findResolvedRow(request.tenantId(),packageId,resourceType).orElse(null);
         if(row==null) return emptyResolve("ABAC_ROW_RULE_NOT_FOUND", false, packageId);
@@ -529,6 +538,21 @@ public class PermissionConfigurationServiceImpl implements PermissionConfigurati
         }
     }
     private List<Long> orderedOrganizations(AbacResolveRequest request) { List<Long> result=new ArrayList<>(); result.add(request.organizationId()); for(Long id:safe(request.ancestorOrganizationIds())) if(!result.contains(id)) result.add(id); return result; }
+
+    /** 按用户直接绑定、当前组织、祖先组织的优先级选择一个最近 ABAC 权限包。 */
+    private Long resolveNearestPackage(AbacResolveRequest request) {
+        Long packageId = repository.findUserPackage(request.tenantId(), request.userId()).orElse(null);
+        if (packageId != null) {
+            return packageId;
+        }
+        for (Long organizationId : orderedOrganizations(request)) {
+            packageId = repository.findOrganizationPackage(request.tenantId(), organizationId).orElse(null);
+            if (packageId != null) {
+                return packageId;
+            }
+        }
+        return null;
+    }
 
     /** 校验每个用户或组织只能归属一个有效 ABAC 权限包。 */
     private void validateBindingAvailability(

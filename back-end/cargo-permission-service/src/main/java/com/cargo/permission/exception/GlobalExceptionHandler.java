@@ -2,10 +2,6 @@ package com.cargo.permission.exception;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.exception.BusinessException;
-import com.cargo.permission.dto.AuditContext;
-import com.cargo.permission.service.PermissionAuditService;
-import com.cargo.permission.token.AccessTokenVerifier;
-import com.cargo.permission.token.CurrentUser;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -28,21 +24,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    private final PermissionAuditService permissionAuditService;
-    private final AccessTokenVerifier accessTokenVerifier;
-
-    /**
-     * 创建权限服务异常处理器
-     * 注入审计服务以留存业务建模器拒绝记录
-     */
-    public GlobalExceptionHandler(
-            PermissionAuditService permissionAuditService,
-            AccessTokenVerifier accessTokenVerifier
-    ) {
-        this.permissionAuditService = permissionAuditService;
-        this.accessTokenVerifier = accessTokenVerifier;
-    }
-
     /**
      * 返回可预期的业务错误
      * 使用业务异常定义的错误码和 HTTP 状态
@@ -52,7 +33,6 @@ public class GlobalExceptionHandler {
             BusinessException exception,
             HttpServletRequest request
     ) {
-        auditRejectedModelerRequest(request);
         ApiResponse<Void> response = ApiResponse.fail(
                 exception.getCode(),
                 exception.getMessage(),
@@ -70,7 +50,6 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException exception,
             HttpServletRequest request
     ) {
-        auditRejectedModelerRequest(request);
         String message = exception.getBindingResult()
                 .getFieldErrors()
                 .stream()
@@ -129,7 +108,6 @@ public class GlobalExceptionHandler {
             Exception exception,
             HttpServletRequest request
     ) {
-        auditRejectedModelerRequest(request);
         LOGGER.error(
                 "Unhandled permission service exception: method={}, path={}, requestId={}",
                 request.getMethod(),
@@ -155,30 +133,5 @@ public class GlobalExceptionHandler {
             return UUID.randomUUID().toString();
         }
         return requestId;
-    }
-
-    /**
-     * 记录已认证用户被拒绝的业务建模器请求
-     * 令牌本身无效时无法确定租户，直接跳过数据库审计
-     */
-    private void auditRejectedModelerRequest(HttpServletRequest request) {
-        if (!request.getRequestURI().startsWith("/api/v1/modeler")) {
-            return;
-        }
-        try {
-            CurrentUser currentUser = accessTokenVerifier.verify(request.getHeader("Authorization"));
-            String resourceId = request.getMethod() + " " + request.getRequestURI();
-            if (resourceId.length() > 128) {
-                resourceId = resourceId.substring(0, 128);
-            }
-            permissionAuditService.recordFailure(
-                    new AuditContext(currentUser.tenantId(), currentUser.userId(), requestId(request)),
-                    "BUSINESS_MODEL_REQUEST_REJECTED",
-                    "business_model",
-                    resourceId
-            );
-        } catch (RuntimeException ignored) {
-            // 无法可信解析身份时不写入伪造租户审计
-        }
     }
 }

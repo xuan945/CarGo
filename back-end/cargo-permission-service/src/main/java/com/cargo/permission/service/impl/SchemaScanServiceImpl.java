@@ -9,7 +9,7 @@ import com.cargo.permission.dto.SchemaSnapshotSummaryResponse;
 import com.cargo.permission.repository.SchemaScanRepository;
 import com.cargo.permission.repository.SchemaScanRepository.SnapshotField;
 import com.cargo.permission.repository.PermissionConfigurationRepository;
-import com.cargo.permission.service.PermissionAuditService;
+import com.cargo.permission.service.PermissionAuditOperations;
 import com.cargo.permission.service.SchemaScanService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,7 +42,7 @@ public class SchemaScanServiceImpl implements SchemaScanService {
 
     private final SchemaScanRepository scanRepository;
     private final PermissionConfigurationRepository configurationRepository;
-    private final PermissionAuditService permissionAuditService;
+    private final PermissionAuditOperations permissionAuditService;
     private final ObjectMapper objectMapper;
     private final JdbcTemplate jdbcTemplate;
     private final ConcurrentHashMap<String, List<SchemaScanResponse.Table>> pendingScans = new ConcurrentHashMap<>();
@@ -51,7 +51,7 @@ public class SchemaScanServiceImpl implements SchemaScanService {
     public SchemaScanServiceImpl(
             SchemaScanRepository scanRepository,
             PermissionConfigurationRepository configurationRepository,
-            PermissionAuditService permissionAuditService,
+            PermissionAuditOperations permissionAuditService,
             ObjectMapper objectMapper,
             PermissionProperties permissionProperties,
             DataSource primaryDataSource
@@ -241,7 +241,6 @@ public class SchemaScanServiceImpl implements SchemaScanService {
             throw scanNotFound();
         }
         List<SnapshotField> fields = scanRepository.findFields(snapshotId);
-        permissionAuditService.recordSuccess(auditContext, "SCHEMA_SNAPSHOT_VIEWED", "schema_scan", snapshotId);
         return new SchemaScanResponse(snapshotId, snapshot.getSnapshotVersion(), snapshot.getDefaultSensitivityLevel(), true, groupFields(fields));
     }
 
@@ -250,7 +249,6 @@ public class SchemaScanServiceImpl implements SchemaScanService {
     public List<SchemaSnapshotSummaryResponse> listSnapshots(int limit, AuditContext auditContext) {
         int resolvedLimit = Math.max(1, Math.min(limit, 100));
         List<SchemaSnapshotSummaryResponse> snapshots = scanRepository.findSnapshotSummaries(resolvedLimit);
-        permissionAuditService.recordSuccess(auditContext, "SCHEMA_SNAPSHOT_HISTORY_VIEWED", "schema_scan", "history");
         return snapshots;
     }
 

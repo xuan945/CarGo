@@ -5,6 +5,7 @@ import com.cargo.permission.config.PermissionProperties;
 import com.cargo.permission.dto.AuthorizationCheckRequest;
 import com.cargo.permission.dto.AuthorizationCheckResponse;
 import com.cargo.permission.service.AuthorizationService;
+import com.cargo.permission.service.InternalPermissionIdentityService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.cargo.permission.dto.PlatformSuperAdminCheckResponse;
 import com.cargo.permission.dto.TenantSuperAdminCheckRequest;
 import com.cargo.permission.dto.TenantSuperAdminCheckResponse;
-import com.cargo.permission.repository.PermissionConfigurationRepository;
 
 /**
  * 供业务服务调用的内部授权校验接口。
@@ -31,7 +31,7 @@ import com.cargo.permission.repository.PermissionConfigurationRepository;
 public class InternalAuthorizationController {
     private final PermissionProperties permissionProperties;
     private final AuthorizationService authorizationService;
-    private final PermissionConfigurationRepository configurationRepository;
+    private final InternalPermissionIdentityService identityService;
 
     /**
      * 创建内部授权控制器。
@@ -40,11 +40,11 @@ public class InternalAuthorizationController {
     public InternalAuthorizationController(
             PermissionProperties permissionProperties,
             AuthorizationService authorizationService,
-            PermissionConfigurationRepository configurationRepository
+            InternalPermissionIdentityService identityService
     ) {
         this.permissionProperties = permissionProperties;
         this.authorizationService = authorizationService;
-        this.configurationRepository = configurationRepository;
+        this.identityService = identityService;
     }
 
     /**
@@ -57,19 +57,16 @@ public class InternalAuthorizationController {
             @RequestBody Long userId
     ) {
         verifyInternalToken(internalToken);
-        boolean allowed = userId != null && (configurationRepository.countPlatformAdministrator(userId) > 0
-                || (permissionProperties.platformSuperAdminUserIds() != null
-                && permissionProperties.platformSuperAdminUserIds().contains(userId)));
-        return new PlatformSuperAdminCheckResponse(allowed);
+        return new PlatformSuperAdminCheckResponse(
+                identityService.isPlatformSuperAdministrator(userId)
+        );
     }
 
     /** 返回部署配置中的平台超级管理员账号，用于新租户初始化成员关系 */
     @GetMapping("/platform-super-admins")
     public Set<Long> listPlatformSuperAdmins(@RequestHeader("X-Internal-Token") String internalToken) {
         verifyInternalToken(internalToken);
-        return permissionProperties.platformSuperAdminUserIds() == null
-                ? Set.of()
-                : Set.copyOf(permissionProperties.platformSuperAdminUserIds());
+        return identityService.getConfiguredPlatformSuperAdministratorIds();
     }
 
     /**
@@ -94,7 +91,7 @@ public class InternalAuthorizationController {
     ) {
         verifyInternalToken(internalToken);
         return new TenantSuperAdminCheckResponse(
-                configurationRepository.countTenantAdministrator(request.tenantId(), request.userId()) > 0
+                identityService.isTenantSuperAdministrator(request.tenantId(), request.userId())
         );
     }
 
@@ -105,11 +102,9 @@ public class InternalAuthorizationController {
             @Valid @RequestBody TenantSuperAdminCheckRequest request
     ) {
         verifyInternalToken(internalToken);
-        boolean platformAdmin = configurationRepository.countPlatformAdministrator(request.userId()) > 0
-                || (permissionProperties.platformSuperAdminUserIds() != null
-                && permissionProperties.platformSuperAdminUserIds().contains(request.userId()));
-        return new TenantSuperAdminCheckResponse(platformAdmin
-                || configurationRepository.countTenantAdministrator(request.tenantId(), request.userId()) > 0);
+        return new TenantSuperAdminCheckResponse(
+                identityService.isPermissionAdministrator(request.tenantId(), request.userId())
+        );
     }
 
     /**

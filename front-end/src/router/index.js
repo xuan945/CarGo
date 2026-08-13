@@ -20,6 +20,7 @@ const routes = [
     ],
   },
   { path: '/login', component: () => import('@/views/auth/LoginView.vue'), meta: { title: '登录', requiresAuth: false, appDomain: 'auth', requiredPermissions: [] } },
+  { path: '/tenant-unassigned', component: () => import('@/views/auth/TenantUnassignedView.vue'), meta: { title: '尚未分配租户', requiresAuth: true, allowsUnscopedAccount: true, appDomain: 'auth', requiredPermissions: [] } },
   { path: '/customer-login', component: () => import('@/views/auth/CustomerLoginView.vue'), meta: { title: '买家登录', requiresAuth: false, appDomain: 'auth', requiredPermissions: [] } },
   {
     path: '/dealer', component: () => import('@/layouts/AdminLayout.vue'), meta: { requiresAuth: true, appDomain: 'dealer' },
@@ -59,6 +60,9 @@ const router = createRouter({ history: createWebHistory(), routes, scrollBehavio
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
   if (to.meta.requiresAuth && !auth.isAuthenticated) return { path: '/login', query: { redirect: to.fullPath } }
+  // 未加入任何租户的账号只能停留在租户待分配页，不进入业务后台。
+  if (to.meta.requiresAuth && !to.meta.allowsUnscopedAccount && !auth.hasTenantContext) return '/tenant-unassigned'
+  if (to.path === '/tenant-unassigned' && auth.hasTenantContext) return '/dealer'
   if (to.meta.platformAdmin && !auth.isPlatformAdmin) return '/403'
   if (to.meta.tenantAdmin && !auth.isTenantAdmin) return '/403'
   if (to.meta.platformOverviewOnly && !auth.isPlatformOverviewTenant) return '/403'

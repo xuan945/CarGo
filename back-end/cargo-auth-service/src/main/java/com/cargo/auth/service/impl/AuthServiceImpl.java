@@ -38,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthServiceImpl implements AuthService {
     private static final String TOKEN_VERSION_KEY_PREFIX = "cargo:auth:token-version:";
+    /** JWT 中表示“已认证但尚无租户上下文”的保留值，不对应任何真实租户。 */
+    private static final long UNSCOPED_TENANT_ID = 0L;
     private final UserAccountRepository userRepository;
     private final RefreshSessionRepository sessionRepository;
     private final PasswordEncoder passwordEncoder;
@@ -92,14 +94,9 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 登录成功后统一创建 access token、refresh token 和服务端会话
-        long tenantId = membershipRepository.findDefaultTenantId(user.getId())
-                .orElseThrow(() -> new BusinessException(
-                        "TENANT_MEMBERSHIP_REQUIRED",
-                        "账号尚未分配租户，请联系平台管理员",
-                        HttpStatus.FORBIDDEN
-                ));
+        long tenantId = membershipRepository.findDefaultTenantId(user.getId()).orElse(UNSCOPED_TENANT_ID);
         LoginResponse response = issueTokens(user, tenantId);
-        recordAudit(user, "LOGIN");
+        recordAudit(user, tenantId, "LOGIN");
         return response;
     }
 
@@ -125,18 +122,20 @@ public class AuthServiceImpl implements AuthService {
         if (claims.tokenVersion() != user.getTokenVersion()) {
             throw badRefreshToken();
         }
-        if (membershipRepository.countActive(user.getId(), claims.tenantId()) == 0) {
+        boolean unscopedAccount = claims.tenantId() == UNSCOPED_TENANT_ID
+                && membershipRepository.countActiveMemberships(user.getId()) == 0;
+        if (!unscopedAccount && membershipRepository.countActive(user.getId(), claims.tenantId()) == 0) {
             throw badRefreshToken();
         }
         LoginResponse response = issueTokens(user, claims.tenantId());
-        recordAudit(user, "TOKEN_REFRESH");
+        recordAudit(user, claims.tenantId(), "TOKEN_REFRESH");
         return response;
     }
 
     /** 在认证事务内写入统一审计 Outbox，不记录账号、密码或令牌内容。 */
-    private void recordAudit(UserAccount user, String action) {
+    private void recordAudit(UserAccount user, long tenantId, String action) {
         auditOutboxRepository.create(
-                UUID.randomUUID().toString(), user.getTenantId(), user.getId(), action,
+                UUID.randomUUID().toString(), tenantId, user.getId(), action,
                 "USER_ACCOUNT", String.valueOf(user.getId()), null, "SUCCESS"
         );
     }
@@ -162,7 +161,7 @@ public class AuthServiceImpl implements AuthService {
         sessionRepository.revoke(session.getId());
         membershipRepository.setDefault(user.getId(), request.tenantId());
         LoginResponse response = issueTokens(user, request.tenantId());
-        recordAudit(user, "TENANT_SWITCH");
+        recordAudit(user, request.tenantId(), "TENANT_SWITCH");
         return response;
     }
 
@@ -206,12 +205,14 @@ public class AuthServiceImpl implements AuthService {
         );
 
         // 响应只携带安全的用户摘要，不暴露密码哈希
-        PermissionIdentityClient.Identity identity = permissionIdentityClient.resolve(user.getId(), tenantId);
+        PermissionIdentityClient.Identity identity = tenantId == UNSCOPED_TENANT_ID
+                ? new PermissionIdentityClient.Identity(false, false)
+                : permissionIdentityClient.resolve(user.getId(), tenantId);
         AuthUser authUser = new AuthUser(
                 user.getId(),
                 user.getUsername(),
                 user.getFullName(),
-                tenantId,
+                tenantId == UNSCOPED_TENANT_ID ? null : tenantId,
                 user.getStatus(),
                 identity.platformSuperAdmin(),
                 identity.tenantSuperAdmin(),

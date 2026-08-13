@@ -6,10 +6,15 @@ import com.cargo.vehicle.dto.CreateVehicleRequest;
 import com.cargo.vehicle.dto.PublicVehicleResponse;
 import com.cargo.vehicle.dto.UpdateVehicleRequest;
 import com.cargo.vehicle.dto.VehiclePageResponse;
+import com.cargo.vehicle.dto.AbacDataScope;
 import com.cargo.vehicle.entity.Vehicle;
 import com.cargo.vehicle.repository.VehicleRepository;
 import com.cargo.vehicle.service.VehicleService;
+import com.cargo.vehicle.service.VehicleAccessService;
+import com.cargo.vehicle.service.AbacResponseMapper;
+import com.cargo.vehicle.token.CurrentUser;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,11 +29,76 @@ import org.springframework.transaction.annotation.Transactional;
 public class VehicleServiceImpl implements VehicleService {
     private final VehicleRepository repository;
     private final OrganizationScopeClient organizationScopeClient;
+    private final VehicleAccessService vehicleAccessService;
 
     /** 创建新车业务服务 */
-    public VehicleServiceImpl(VehicleRepository repository, OrganizationScopeClient organizationScopeClient) {
+    public VehicleServiceImpl(VehicleRepository repository, OrganizationScopeClient organizationScopeClient,
+                              VehicleAccessService vehicleAccessService) {
         this.repository = repository;
         this.organizationScopeClient = organizationScopeClient;
+        this.vehicleAccessService = vehicleAccessService;
+    }
+
+    /** 在 Service 层解析 ABAC 范围，并将范围作为 Repository 查询条件。 */
+    @Override
+    public VehiclePageResponse<Map<String, Object>> listManaged(
+            CurrentUser user, Long organizationId, String brand, String status, int page, int pageSize,
+            String requestId, String clientIp, String userAgent
+    ) {
+        AbacDataScope scope = vehicleAccessService.requireScope(
+                user, "vehicle", organizationId, requestId, clientIp, userAgent);
+        VehiclePageResponse<Vehicle> result = listByOrganizations(
+                user.tenantId(), scope.organizationIds(), brand, status, page, pageSize);
+        return new VehiclePageResponse<>(
+                result.items().stream().map(item -> AbacResponseMapper.vehicle(item, scope)).toList(),
+                result.total(), result.page(), result.pageSize());
+    }
+
+    /** 在返回管理详情前同时执行行级校验和列级安全映射。 */
+    @Override
+    public Map<String, Object> detailManaged(
+            CurrentUser user, long id, String requestId, String clientIp, String userAgent
+    ) {
+        Vehicle vehicle = get(user.tenantId(), id);
+        AbacDataScope scope = vehicleAccessService.requireScope(
+                user, "vehicle", vehicle.getOrganizationId(), requestId, clientIp, userAgent);
+        return AbacResponseMapper.vehicle(vehicle, scope);
+    }
+
+    @Override
+    public Vehicle createManaged(CurrentUser user, CreateVehicleRequest request, String requestId) {
+        vehicleAccessService.requireTarget(user, "vehicle", request.organizationId(), requestId);
+        return create(user.tenantId(), request);
+    }
+
+    @Override
+    public Vehicle updateManaged(CurrentUser user, long id, UpdateVehicleRequest request, String requestId) {
+        requireManagedTarget(user, id, requestId);
+        return update(user.tenantId(), id, request);
+    }
+
+    @Override
+    public Vehicle publishManaged(CurrentUser user, long id, long version, String requestId) {
+        requireManagedTarget(user, id, requestId);
+        return publish(user.tenantId(), id, version);
+    }
+
+    @Override
+    public Vehicle unpublishManaged(CurrentUser user, long id, long version, String requestId) {
+        requireManagedTarget(user, id, requestId);
+        return unpublish(user.tenantId(), id, version);
+    }
+
+    @Override
+    public void deleteDraftManaged(CurrentUser user, long id, long version, String requestId) {
+        requireManagedTarget(user, id, requestId);
+        deleteDraft(user.tenantId(), id, version);
+    }
+
+    private Vehicle requireManagedTarget(CurrentUser user, long id, String requestId) {
+        Vehicle vehicle = get(user.tenantId(), id);
+        vehicleAccessService.requireTarget(user, "vehicle", vehicle.getOrganizationId(), requestId);
+        return vehicle;
     }
 
     /** 创建新车草稿 */

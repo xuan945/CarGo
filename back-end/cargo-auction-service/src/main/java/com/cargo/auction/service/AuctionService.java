@@ -7,7 +7,6 @@ import com.cargo.auction.dto.AuctionBidPageResponse;
 import com.cargo.auction.dto.ConfirmAuctionResultRequest;
 import com.cargo.auction.dto.CreateAuctionRequest;
 import com.cargo.auction.dto.PlaceBidRequest;
-import com.cargo.auction.dto.ScheduleAuctionRequest;
 import com.cargo.auction.dto.UpdateAuctionRequest;
 import com.cargo.auction.dto.VersionRequest;
 import com.cargo.auction.token.AccessTokenVerifier.CurrentUser;
@@ -24,16 +23,17 @@ public interface AuctionService {
 
     void delete(CurrentUser user, long id, String requestId);
 
-    AuctionResponse schedule(CurrentUser user, long id, ScheduleAuctionRequest request, String requestId);
-
-    AuctionResponse detail(CurrentUser user, long id);
+    AuctionResponse detail(CurrentUser user, long id, String requestId, String clientIp, String userAgent);
 
     AuctionPageResponse list(
             CurrentUser user,
             Long organizationId,
             String status,
             int page,
-            int pageSize
+            int pageSize,
+            String requestId,
+            String clientIp,
+            String userAgent
     );
 
     BidResponse bid(

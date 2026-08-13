@@ -13,18 +13,19 @@ import com.cargo.auction.dto.BidResponse;
 import com.cargo.auction.dto.ConfirmAuctionResultRequest;
 import com.cargo.auction.dto.CreateAuctionRequest;
 import com.cargo.auction.dto.PlaceBidRequest;
-import com.cargo.auction.dto.ScheduleAuctionRequest;
 import com.cargo.auction.dto.UpdateAuctionRequest;
 import com.cargo.auction.dto.VersionRequest;
 import com.cargo.auction.entity.Auction;
 import com.cargo.auction.repository.AuctionRepository;
 import com.cargo.auction.service.AuctionService;
+import com.cargo.auction.service.AuctionAbacResponseMapper;
 import com.cargo.auction.service.BiddingEngine;
 import com.cargo.auction.service.BiddingEngine.BidDecision;
 import com.cargo.auction.token.AccessTokenVerifier.CurrentUser;
 import com.cargo.common.exception.BusinessException;
 import com.cargo.common.event.AuditCreatedEvent;
 import com.cargo.common.event.GraphResourceChangedEvent;
+import com.cargo.common.security.RbacAuthorizationContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -96,7 +97,7 @@ public class AuctionServiceImpl implements AuctionService {
         if (scope.tenantId() != user.tenantId()) {
             throw notFound();
         }
-        requireInheritedVehicleScope(user, "auction:create", scope.organizationId());
+        requireInheritedVehicleScope(user, scope.organizationId());
 
         Auction auction = new Auction();
         auction.setTenantId(scope.tenantId());
@@ -136,7 +137,7 @@ public class AuctionServiceImpl implements AuctionService {
     ) {
         validateRules(request.startAt(), request.endAt(), request.startingPrice(), request.reservePrice());
         Auction before = requireManaged(id, user.tenantId());
-        requireInheritedVehicleScope(user, "auction:update", before.getOrganizationId());
+        requireInheritedVehicleScope(user, before.getOrganizationId());
         before.setStartAt(request.startAt());
         before.setEndAt(request.endAt());
         before.setStartingPrice(request.startingPrice());
@@ -163,7 +164,7 @@ public class AuctionServiceImpl implements AuctionService {
             String requestId
     ) {
         Auction before = requireManaged(id, user.tenantId());
-        requireInheritedVehicleScope(user, "auction:publish", before.getOrganizationId());
+        requireInheritedVehicleScope(user, before.getOrganizationId());
         if (repository.publish(id, user.tenantId(), user.userId(), request.version()) != 1) {
             throw versionConflict();
         }
@@ -184,7 +185,7 @@ public class AuctionServiceImpl implements AuctionService {
     @Transactional
     public AuctionResponse unpublish(CurrentUser user, long id, VersionRequest request, String requestId) {
         Auction before = requireManaged(id, user.tenantId());
-        requireInheritedVehicleScope(user, "auction:unpublish", before.getOrganizationId());
+        requireInheritedVehicleScope(user, before.getOrganizationId());
         if (repository.unpublish(id, user.tenantId(), request.version()) != 1) {
             throw versionConflict();
         }
@@ -205,7 +206,7 @@ public class AuctionServiceImpl implements AuctionService {
     @Transactional
     public void delete(CurrentUser user, long id, String requestId) {
         Auction before = requireManaged(id, user.tenantId());
-        requireInheritedVehicleScope(user, "auction:delete", before.getOrganizationId());
+        requireInheritedVehicleScope(user, before.getOrganizationId());
         if (repository.deleteDraft(id, user.tenantId()) != 1) {
             throw versionConflict();
         }
@@ -213,62 +214,19 @@ public class AuctionServiceImpl implements AuctionService {
         outbox(before.getId(), "auction.deleted", before);
     }
 
-    /** 审核通过并排期，创建人和提交人不得审核自己的拍卖。 */
-    @Override
-    @Transactional
-    public AuctionResponse schedule(
-            CurrentUser user,
-            long id,
-            ScheduleAuctionRequest request,
-            String requestId
-    ) {
-        Auction before = requireManaged(id, user.tenantId());
-        requireInheritedVehicleScope(user, "auction:schedule", before.getOrganizationId());
-        boolean selfReview = before.getCreatedBy().equals(user.userId())
-                || before.getSubmittedBy() != null && before.getSubmittedBy().equals(user.userId());
-        if (selfReview) {
-            throw new BusinessException(
-                    "SELF_REVIEW_FORBIDDEN",
-                    "不得审核或排期自己提交的拍卖",
-                    HttpStatus.FORBIDDEN
-            );
-        }
-        validateWindow(request.startAt(), request.endAt());
-        try {
-            if (repository.schedule(
-                    id,
-                    user.tenantId(),
-                    user.userId(),
-                    request.startAt(),
-                    request.endAt(),
-                    request.version()
-            ) != 1) {
-                throw versionConflict();
-            }
-        } catch (DataIntegrityViolationException exception) {
-            throw new BusinessException(
-                    "ACTIVE_AUCTION_EXISTS",
-                    "该二手车车源已存在排期或进行中拍卖",
-                    HttpStatus.CONFLICT
-            );
-        }
-        Auction after = requireManaged(id, user.tenantId());
-        biddingEngine.replaceState(after);
-        audit(after, user.userId(), "SCHEDULE", requestId, before, after);
-        outbox(after.getId(), "auction.scheduled", after);
-        return toResponse(after, user, true);
-    }
-
     /** 返回公开拍卖快照，授权卖方可额外查看保留价。 */
     @Override
-    public AuctionResponse detail(CurrentUser user, long id) {
+    public AuctionResponse detail(
+            CurrentUser user, long id, String requestId, String clientIp, String userAgent
+    ) {
         Auction auction = repository.findPublic(id).orElseThrow(this::notFound);
         boolean managedRead = canReadManagedAuction(user, auction);
         if (!PUBLIC_STATUSES.contains(auction.getStatus()) && !managedRead) {
             throw notFound();
         }
         boolean showReserve = managedRead;
-        return toResponse(auction, user, showReserve);
+        AuctionResponse response = toResponse(auction, user, showReserve);
+        return maskManagedResponse(user, response, requestId, clientIp, userAgent);
     }
 
     /** 分页查询卖方组织的拍卖管理列表。 */
@@ -278,7 +236,10 @@ public class AuctionServiceImpl implements AuctionService {
             Long organizationId,
             String status,
             int page,
-            int pageSize
+            int pageSize,
+            String requestId,
+            String clientIp,
+            String userAgent
     ) {
         int normalizedPage = Math.max(page, 1);
         int normalizedPageSize = Math.min(Math.max(pageSize, 1), 100);
@@ -295,7 +256,7 @@ public class AuctionServiceImpl implements AuctionService {
         long total;
         boolean showReserve = false;
         if (managedList) {
-            AbacDataScope scope = requireInheritedVehicleScope(user, "auction:read", null);
+            AbacDataScope scope = requireInheritedVehicleScope(user, null);
             if (!scope.organizationIds().contains(organizationId)) {
                 throw denied();
             }
@@ -321,7 +282,35 @@ public class AuctionServiceImpl implements AuctionService {
         List<AuctionResponse> items = auctions.stream()
                 .map(auction -> toResponse(auction, user, revealReserve))
                 .toList();
+        if (managedList) {
+            var masks = resolveFieldMasks(user, requestId, clientIp, userAgent);
+            items = items.stream().map(item -> AuctionAbacResponseMapper.mask(item, masks)).toList();
+        }
         return new AuctionPageResponse(items, total, normalizedPage, normalizedPageSize);
+    }
+
+    /** 仅后台管理身份应用租户配置的列级遮蔽，公开消费者响应保持公开 DTO。 */
+    private AuctionResponse maskManagedResponse(
+            CurrentUser user, AuctionResponse response, String requestId, String clientIp, String userAgent
+    ) {
+        // 平台超级管理员不受租户 ABAC 的行列规则限制
+        if (user == null || user.externalCustomer() || RbacAuthorizationContext.isPlatformSuperAdmin()) {
+            return response;
+        }
+        return AuctionAbacResponseMapper.mask(
+                response, resolveFieldMasks(user, requestId, clientIp, userAgent));
+    }
+
+    private List<com.cargo.auction.dto.AbacFieldMask> resolveFieldMasks(
+            CurrentUser user, String requestId, String clientIp, String userAgent
+    ) {
+        return permissionClient.resolveFieldMasks(
+                user,
+                organizationMembershipClient.getAbacContext(user.tenantId(), user.userId()),
+                requestId,
+                clientIp,
+                userAgent
+        );
     }
 
     /** 通过 Redis Lua 原子接受出价，成功后幂等持久化快照和事件。 */
@@ -334,9 +323,8 @@ public class AuctionServiceImpl implements AuctionService {
             PlaceBidRequest request,
             String requestId
     ) {
-        // 后台用户必须通过 RBAC；独立外部交易用户以有效 CUSTOMER 令牌参与公开竞拍
+        // RBAC 已在 Controller 身份分流边界完成；Service 只保留账号状态和业务规则。
         if (!user.externalCustomer()) {
-            permissionClient.require(user, "auction_bid:bid", null);
             authAccountClient.requireActive(user.userId());
         }
         Auction auction = repository.findPublic(id).orElseThrow(this::notFound);
@@ -422,8 +410,7 @@ public class AuctionServiceImpl implements AuctionService {
             throw new BusinessException("POLICY_DENIED", "外部交易用户无权读取出价记录", HttpStatus.FORBIDDEN);
         }
         Auction auction = requireManaged(id, user.tenantId());
-        AbacDataScope scope = requireInheritedVehicleScope(
-                user, "auction_bid:read", auction.getOrganizationId());
+        AbacDataScope scope = requireInheritedVehicleScope(user, auction.getOrganizationId());
         int normalizedPage = Math.max(page, 1);
         int normalizedPageSize = Math.min(Math.max(pageSize, 1), 100);
         return new com.cargo.auction.dto.AuctionBidPageResponse(
@@ -483,7 +470,7 @@ public class AuctionServiceImpl implements AuctionService {
             String requestId
     ) {
         Auction before = requireManaged(id, user.tenantId());
-        requireInheritedVehicleScope(user, "auction:confirm", before.getOrganizationId());
+        requireInheritedVehicleScope(user, before.getOrganizationId());
         String status = request.accepted() ? "SUCCESS" : "FAILED";
         if (repository.confirmResult(id, user.tenantId(), status, request.version()) != 1) {
             throw versionConflict();
@@ -553,8 +540,7 @@ public class AuctionServiceImpl implements AuctionService {
             return false;
         }
         try {
-            AbacDataScope scope = requireInheritedVehicleScope(
-                    user, "auction:read", auction.getOrganizationId());
+            requireInheritedVehicleScope(user, auction.getOrganizationId());
             return true;
         } catch (BusinessException exception) {
             if ("POLICY_DENIED".equals(exception.getCode())) {
@@ -572,14 +558,16 @@ public class AuctionServiceImpl implements AuctionService {
      */
     private AbacDataScope requireInheritedVehicleScope(
             CurrentUser user,
-            String action,
             Long targetOrganizationId
     ) {
         OrganizationAbacContext context = organizationMembershipClient.getAbacContext(
                 user.tenantId(),
                 user.userId()
         );
-        permissionClient.require(user, action, context.organizationId());
+        // 平台超级管理员拥有完整平台视角，不依赖租户权限包绑定
+        if (RbacAuthorizationContext.isPlatformSuperAdmin()) {
+            return new AbacDataScope("ALL", context.tenantOrganizationIds(), null, null);
+        }
         AbacDataScope scope = permissionClient.resolveInheritedScope(
                 user,
                 "pre_owned_vehicle",

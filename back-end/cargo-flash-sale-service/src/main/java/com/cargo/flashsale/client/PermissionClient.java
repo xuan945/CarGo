@@ -4,6 +4,7 @@ import com.cargo.common.exception.BusinessException;
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.time.BusinessTime;
 import com.cargo.flashsale.config.FlashSaleProperties;
+import com.cargo.flashsale.dto.AbacFieldMask;
 import com.cargo.flashsale.dto.AbacDataScope;
 import com.cargo.flashsale.dto.OrganizationAbacContext;
 import com.cargo.flashsale.token.BackOfficeTokenVerifier.CurrentUser;
@@ -42,7 +43,7 @@ public class PermissionClient {
     }
 
     /** 强制执行一项 flash_sale 或 flash_sale_order 权限。 */
-    public void require(CurrentUser user, String action, Long organizationId) {
+    public Decision require(CurrentUser user, String action, Long organizationId) {
         try {
             Decision decision = client.post()
                     .uri("/internal/authorization/check")
@@ -53,10 +54,46 @@ public class PermissionClient {
             if (decision == null || !decision.allowed()) {
                 throw new BusinessException("POLICY_DENIED", "当前用户没有秒杀管理权限", HttpStatus.FORBIDDEN);
             }
+            return decision;
         } catch (BusinessException exception) {
             throw exception;
         } catch (Exception exception) {
             throw new BusinessException("PERMISSION_SERVICE_UNAVAILABLE", "权限中心不可用，拒绝操作", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    /** 解析秒杀活动的列级敏感字段遮蔽规则。 */
+    public List<AbacFieldMask> resolveFieldMasks(
+            CurrentUser user,
+            OrganizationAbacContext context,
+            String resourceType
+    ) {
+        try {
+            ApiResponse<AbacResolveResult> response = client.post()
+                    .uri("/internal/abac/resolve")
+                    .header("X-Internal-Token", properties.permissionInternalToken())
+                    .header("X-Request-Id", UUID.randomUUID().toString())
+                    .body(new AbacResolveRequest(
+                            user.userId(), user.tenantId(), context.organizationId(),
+                            safe(context.ancestorOrganizationIds()), safe(context.descendantOrganizationIds()),
+                            safe(context.tenantOrganizationIds()), resourceType,
+                            BusinessTime.currentTime().format(DateTimeFormatter.ofPattern("HH:mm"))
+                    ))
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() { });
+            AbacResolveResult result = response == null ? null : response.data();
+            if (result == null || !result.allowed() || result.fieldMasks() == null) {
+                return List.of();
+            }
+            return result.fieldMasks().stream()
+                    .map(item -> new AbacFieldMask(item.fieldName(), item.maskStrategy()))
+                    .toList();
+        } catch (Exception exception) {
+            throw new BusinessException(
+                    "PERMISSION_SERVICE_UNAVAILABLE",
+                    "权限中心不可用，拒绝操作",
+                    HttpStatus.SERVICE_UNAVAILABLE
+            );
         }
     }
 
@@ -130,7 +167,7 @@ public class PermissionClient {
     }
 
     private record Check(long userId, long tenantId, String action, String resourceType, Long resourceOrganizationId) { }
-    private record Decision(boolean allowed, String reason) { }
+    public record Decision(boolean allowed, String reason) { }
     private record AbacResolveRequest(
             long userId,
             long tenantId,
@@ -141,5 +178,12 @@ public class PermissionClient {
             String resourceType,
             String tenantTime
     ) { }
-    private record AbacResolveResult(boolean allowed, String rowScope, String userField, List<Long> organizationIds) { }
+    private record AbacResolveResult(
+            boolean allowed,
+            String rowScope,
+            String userField,
+            List<Long> organizationIds,
+            List<FieldMask> fieldMasks
+    ) { }
+    private record FieldMask(String fieldName, String maskStrategy) { }
 }
