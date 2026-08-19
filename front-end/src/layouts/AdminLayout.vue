@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { House, OfficeBuilding, Van, Refresh, Connection, Tickets, Key, Grid, OfficeBuilding as TenantIcon, Timer } from '@element-plus/icons-vue'
+import { House, OfficeBuilding, Van, Refresh, Connection, Tickets, Key, Grid, OfficeBuilding as TenantIcon, Timer, MagicStick, Cpu } from '@element-plus/icons-vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useOrganizationStore } from '@/stores/organization'
@@ -27,9 +27,10 @@ const menu = [
   { path: '/dealer/leads', label: '线索管理', icon: Tickets, permission: 'sales_lead:read' },
   { path: '/dealer/auctions', label: '拍卖管理', icon: Connection, permission: 'auction:read' },
   { path: '/dealer/flash-sales', label: '新车秒杀管理', icon: Timer, permission: 'flash_sale:read' },
+  { path: '/dealer/agent', label: 'AI Agent', icon: MagicStick, permission: 'ai_agent:use', platformVisible: true },
 ]
 const visibleMenu = computed(() => {
-  const tenantMenu = auth.isNormalTenant ? menu : menu.filter((item) => item.path === '/dealer/organizations')
+  const tenantMenu = auth.isNormalTenant ? menu : menu.filter((item) => item.path === '/dealer/organizations' || item.platformVisible)
   // 权限结果返回前不展示业务入口，避免短暂暴露无权菜单
   return tenantMenu.filter((item) => routeAccess.value[item.path] === true)
 })
@@ -92,6 +93,7 @@ watch(
         <el-menu-item v-for="item in visibleMenu" :key="item.path" :index="item.path"><el-icon><component :is="item.icon" /></el-icon><span>{{ item.label }}</span></el-menu-item>
         <el-sub-menu v-if="auth.isTenantAdmin && auth.isNormalTenant" index="/dealer/permissions"><template #title><el-icon><Key /></el-icon><span>权限配置器</span></template><el-menu-item index="/dealer/permissions/roles">角色绑定</el-menu-item><el-menu-item index="/dealer/permissions/rbac">RBAC 策略</el-menu-item><el-menu-item index="/dealer/permissions/abac">ABAC 权限包</el-menu-item><el-menu-item index="/dealer/permissions/sensitive-fields">敏感字段</el-menu-item></el-sub-menu>
         <el-menu-item v-if="auth.isPlatformAdmin && auth.isPlatformOverviewTenant" index="/platform/tenants"><el-icon><TenantIcon /></el-icon><span>租户与用户</span></el-menu-item>
+        <el-menu-item v-if="auth.isPlatformAdmin && auth.isPlatformOverviewTenant" index="/platform/agent-config"><el-icon><Cpu /></el-icon><span>AI Agent 配置</span></el-menu-item>
         <el-sub-menu v-if="auth.isPlatformAdmin && auth.isPlatformOverviewTenant" index="/platform/business-modeler"><template #title><el-icon><Grid /></el-icon><span>业务建模器</span></template><el-menu-item index="/platform/business-modeler/platform-roles">平台角色</el-menu-item><el-menu-item index="/platform/business-modeler/actions">动作类型</el-menu-item><el-menu-item index="/platform/business-modeler/resources">资源类型</el-menu-item><el-menu-item index="/platform/business-modeler/abac-entities">ABAC 实体字段</el-menu-item><el-menu-item index="/platform/business-modeler/abac-relations">ABAC 父子实体</el-menu-item><el-menu-item index="/platform/business-modeler/abac-capabilities">ABAC 控制组件</el-menu-item></el-sub-menu>
       </el-menu>
       <div class="sidebar-footer">

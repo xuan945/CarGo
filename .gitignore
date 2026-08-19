@@ -8,6 +8,12 @@ accounts.txt
 # Build outputs and IDE metadata.
 **/target/
 **/.idea/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/*.egg-info/
+agent-end/data/
 
 # Generated deployment archives.
 back-end/deploy/*.zip

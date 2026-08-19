@@ -85,3 +85,21 @@ CREATE TABLE IF NOT EXISTS permission_outbox_event (
   UNIQUE KEY uk_permission_outbox_event (event_id),
   KEY idx_permission_outbox_status (status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS permission_agent_execution_journal (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  run_id VARCHAR(64) NOT NULL,
+  tenant_id BIGINT UNSIGNED NOT NULL,
+  actor_user_id BIGINT UNSIGNED NOT NULL,
+  behavior_id VARCHAR(64) NOT NULL,
+  sequence_no INT NOT NULL,
+  operation VARCHAR(64) NOT NULL,
+  request_json JSON NOT NULL,
+  inverse_json JSON NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  response_json JSON NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_permission_agent_behavior (tenant_id,run_id,behavior_id),
+  KEY idx_permission_agent_rollback (tenant_id,run_id,status,sequence_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

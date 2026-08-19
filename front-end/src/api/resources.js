@@ -141,3 +141,29 @@ export const modelerApi = {
   confirmSchemaScan: (snapshotId, data) => post(`/modeler/schema-scans/${snapshotId}/confirm`, data),
   schemaScan: (snapshotId) => query(`/modeler/schema-scans/${snapshotId}`),
 }
+
+export const agentApi = {
+  chat: (data) => post('/agent/chat', data, { timeout: 30000 }),
+  run: (runId) => query(`/agent/runs/${runId}`),
+  resume: (runId, data) => post(`/agent/runs/${runId}/resume`, data),
+  cancel: (runId) => post(`/agent/runs/${runId}/cancel`),
+  sessions: () => query('/agent/sessions'),
+  messages: (sessionId) => query(`/agent/sessions/${sessionId}/messages`),
+  agents: () => query('/agent/config/agents'),
+  saveAgent: (code, data) => put(`/agent/config/agents/${code}`, data),
+  llms: () => query('/agent/config/llms'),
+  saveLlm: (code, data) => put(`/agent/config/llms/${code}`, data),
+  skills: () => query('/agent/config/skills'),
+  saveSkill: (code, data) => put(`/agent/config/skills/${code}`, data),
+  safetyRules: () => query('/agent/config/safety-rules'),
+  saveSafetyRule: (code, data) => put(`/agent/config/safety-rules/${code}`, data),
+  documents: () => query('/agent/knowledge'),
+  uploadDocument: (file) => {
+    const data = new FormData()
+    data.append('upload', file)
+    return http.post('/agent/knowledge', data, {
+      timeout: 360000,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then(unwrap)
+  },
+}

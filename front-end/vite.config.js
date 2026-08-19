@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => {
     '/api/v1/audits': proxy(localTarget('PERMISSION', 8103)),
     '/api/v1/modeler': proxy(localTarget('PERMISSION', 8103)),
     '/api/v1/abac': proxy(localTarget('PERMISSION', 8103)),
+    '/api/v1/agent': proxy(localTarget('AGENT', 8110)),
     '/ws/auctions': proxy(localTarget('AUCTION', 8106), true),
   }
 
