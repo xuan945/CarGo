@@ -1,9 +1,9 @@
 package com.cargo.permission.observability;
 
 import com.cargo.common.observability.AuditOperationRecorder;
+import com.cargo.common.security.JwtAuthenticationContext;
 import com.cargo.permission.dto.AuditContext;
 import com.cargo.permission.service.PermissionAuditOperations;
-import com.cargo.permission.token.AccessTokenVerifier;
 import com.cargo.permission.token.CurrentUser;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -11,22 +11,19 @@ import org.springframework.stereotype.Component;
 /**
  * 权限服务接口访问审计记录器
  *
- * 使用权限服务自己的 JWT 校验器建立可信租户和操作者身份，再通过事务性 Outbox
- * 发布统一 audit.created 事件。无效令牌不产生无法归属的伪审计记录。
+ * 使用 Web Filter 已建立的可信租户和操作者身份，再通过事务性 Outbox 发布统一
+ * audit.created 事件。未认证请求不产生无法归属的伪审计记录。
  */
 @Component
 public class PermissionAuditOperationRecorder implements AuditOperationRecorder {
-    private final AccessTokenVerifier tokenVerifier;
     private final PermissionAuditOperations auditOperations;
 
     /**
      * 创建权限服务接口访问审计记录器
      */
     public PermissionAuditOperationRecorder(
-            AccessTokenVerifier tokenVerifier,
             PermissionAuditOperations auditOperations
     ) {
-        this.tokenVerifier = tokenVerifier;
         this.auditOperations = auditOperations;
     }
 
@@ -42,10 +39,8 @@ public class PermissionAuditOperationRecorder implements AuditOperationRecorder 
             String resourceId,
             boolean success
     ) {
-        CurrentUser user;
-        try {
-            user = tokenVerifier.verify(authorizationHeader);
-        } catch (RuntimeException ignored) {
+        CurrentUser user = JwtAuthenticationContext.principalOrNull(CurrentUser.class);
+        if (user == null) {
             return;
         }
 

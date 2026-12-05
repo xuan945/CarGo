@@ -4,27 +4,25 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * 后台接口 RBAC 授权切面
  *
- * 在带有 RequirePermission 的 Controller 方法执行前读取 Authorization 请求头，
- * 并交给当前业务服务提供的授权网关完成 JWT 和 Casbin 校验。切面不解析业务参数，
+ * 在带有 RbacRequirePermission 的 Controller 方法执行前读取 Filter 建立的认证上下文，
+ * 并交给当前业务服务提供的授权网关完成 Casbin 校验。切面不解析业务参数，
  * 因为组织树和数据归属只参与 ABAC，不参与 RBAC 动作判断。
  */
 @Aspect
 public class RbacAuthorizationAspect {
-    private final HttpServletRequest request;
+    // 服务私有网关负责将身份、当前租户和资源动作提交给权限中心
     private final RbacAuthorizationGateway authorizationGateway;
 
     /**
      * 创建 RBAC 授权切面
      */
-    public RbacAuthorizationAspect(
-            HttpServletRequest request,
-            RbacAuthorizationGateway authorizationGateway
-    ) {
-        this.request = request;
+    public RbacAuthorizationAspect(RbacAuthorizationGateway authorizationGateway) {
         this.authorizationGateway = authorizationGateway;
     }
 
@@ -34,8 +32,11 @@ public class RbacAuthorizationAspect {
     @Around("@annotation(requiredPermission)")
     public Object authorize(
             ProceedingJoinPoint joinPoint,
-            RequirePermission requiredPermission
+            RbacRequirePermission requiredPermission
     ) throws Throwable {
+        HttpServletRequest request = currentRequest();
+
+        // 仅检查认证头是否存在，避免重复解析 JWT
         String authorizationHeader = request.getHeader("Authorization");
 
         // 门户与管理端复用同一路径时，只在管理查询参数存在时进入 RBAC
@@ -50,12 +51,24 @@ public class RbacAuthorizationAspect {
             return joinPoint.proceed();
         }
 
+        // 网关失败会终止 Controller 调用；成功决策供后续 ABAC 识别特殊管理员身份
         RbacAuthorizationDecision decision = authorizationGateway.require(
-                authorizationHeader,
                 requiredPermission.value(),
                 requiredPermission.externalCustomerAllowed()
         );
         request.setAttribute(RbacAuthorizationContext.DECISION_ATTRIBUTE, decision);
         return joinPoint.proceed();
+    }
+
+    /**
+     * 获取当前 Controller 调用绑定的 Servlet 请求
+     * 单例切面不持有请求对象，避免并发请求之间共享可变 Web 状态
+     */
+    private HttpServletRequest currentRequest() {
+        if (RequestContextHolder.getRequestAttributes()
+                instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest();
+        }
+        throw new IllegalStateException("当前线程缺少 Servlet 请求上下文");
     }
 }

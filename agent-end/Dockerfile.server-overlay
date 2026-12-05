@@ -1,0 +1,9 @@
+ARG CARGO_AGENT_BASE_IMAGE=cargo/agent-service:uat
+FROM ${CARGO_AGENT_BASE_IMAGE}
+
+# Offline application-only deployment path for the Windows UAT host. The base
+# image already contains the locked runtime dependencies; this layer updates
+# only reviewed source files when the Python package index is unavailable.
+USER root
+COPY --chown=cargo:cargo app /app/app
+USER cargo

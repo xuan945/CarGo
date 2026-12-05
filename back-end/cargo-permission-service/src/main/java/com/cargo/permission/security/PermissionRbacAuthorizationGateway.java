@@ -2,6 +2,8 @@ package com.cargo.permission.security;
 
 import com.cargo.common.security.RbacAuthorizationDecision;
 import com.cargo.common.security.RbacAuthorizationGateway;
+import com.cargo.common.security.JwtAuthenticationContext;
+import com.cargo.common.security.JwtAuthenticationGateway;
 import com.cargo.permission.service.PermissionGuard;
 import com.cargo.permission.token.AccessTokenVerifier;
 import com.cargo.permission.token.CurrentUser;
@@ -14,7 +16,7 @@ import org.springframework.stereotype.Component;
  * 交给 PermissionGuard 的 Casbin 决策。Controller 只声明动作，不再手工调用守卫。
  */
 @Component
-public class PermissionRbacAuthorizationGateway implements RbacAuthorizationGateway {
+public class PermissionRbacAuthorizationGateway implements RbacAuthorizationGateway, JwtAuthenticationGateway {
     private static final String PLATFORM_MODELER = "business_model:manage";
     private static final String PERMISSION_ADMINISTRATION = "permission:admin";
 
@@ -29,13 +31,20 @@ public class PermissionRbacAuthorizationGateway implements RbacAuthorizationGate
         this.permissionGuard = permissionGuard;
     }
 
+    /**
+     * 在 Web Filter 中校验后台 JWT
+     */
+    @Override
+    public Object authenticate(String authorizationHeader) {
+        return tokenVerifier.verify(authorizationHeader);
+    }
+
     @Override
     public RbacAuthorizationDecision require(
-            String authorizationHeader,
             String action,
             boolean externalCustomerAllowed
     ) {
-        CurrentUser user = tokenVerifier.verify(authorizationHeader);
+        CurrentUser user = JwtAuthenticationContext.requirePrincipal(CurrentUser.class);
         if (PLATFORM_MODELER.equals(action)) {
             permissionGuard.requirePlatformSuperAdmin(user);
         } else if (PERMISSION_ADMINISTRATION.equals(action)) {

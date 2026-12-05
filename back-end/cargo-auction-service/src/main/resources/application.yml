@@ -1,12 +1,12 @@
 server:
-  port: ${SERVER_PORT:8106}
+  port: ${SERVER_PORT:8206}
 spring:
   application:
     name: cargo-auction-service
   jackson:
     time-zone: Asia/Shanghai
   datasource:
-    url: ${CARGO_AUCTION_DB_URL:jdbc:mysql://172.26.99.163:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    url: ${CARGO_AUCTION_DB_URL:jdbc:mysql://${CARGO_DB_HOST:127.0.0.1}:${CARGO_DB_PORT:13306}/${CARGO_DB_NAME:cargo}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
     username: ${CARGO_DB_USERNAME:cargo}
     password: ${CARGO_DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -14,13 +14,13 @@ spring:
       connection-init-sql: "SET time_zone = '+08:00'"
   data:
     redis:
-      host: ${CARGO_REDIS_HOST:172.26.99.163}
-      port: ${CARGO_REDIS_PORT:6379}
+      host: ${CARGO_REDIS_HOST:127.0.0.1}
+      port: ${CARGO_REDIS_PORT:16379}
       username: ${CARGO_REDIS_USERNAME:default}
       password: ${CARGO_REDIS_PASSWORD}
   rabbitmq:
-    host: ${CARGO_RABBITMQ_HOST:172.26.99.163}
-    port: ${CARGO_RABBITMQ_PORT:5672}
+    host: ${CARGO_RABBITMQ_HOST:127.0.0.1}
+    port: ${CARGO_RABBITMQ_PORT:15673}
     username: ${CARGO_RABBITMQ_USERNAME:cargo}
     password: ${CARGO_RABBITMQ_PASSWORD}
   sql:
@@ -32,13 +32,13 @@ cargo:
       issuer: cargo-auth-service
       secret: ${CARGO_AUTH_JWT_SECRET}
   auction:
-    vehicle-base-url: ${CARGO_VEHICLE_INTERNAL_BASE_URL:http://127.0.0.1:8104}
+    vehicle-base-url: ${CARGO_VEHICLE_INTERNAL_BASE_URL:http://127.0.0.1:8204}
     vehicle-internal-token: ${CARGO_VEHICLE_INTERNAL_TOKEN}
-    organization-base-url: ${CARGO_ORGANIZATION_INTERNAL_BASE_URL:http://127.0.0.1:8102}
+    organization-base-url: ${CARGO_ORGANIZATION_INTERNAL_BASE_URL:http://127.0.0.1:8202}
     organization-internal-token: ${CARGO_ORGANIZATION_INTERNAL_TOKEN}
-    auth-base-url: ${CARGO_AUTH_INTERNAL_BASE_URL:http://127.0.0.1:8101}
+    auth-base-url: ${CARGO_AUTH_INTERNAL_BASE_URL:http://127.0.0.1:8201}
     auth-internal-token: ${CARGO_AUTH_INTERNAL_TOKEN}
-    permission-base-url: ${CARGO_PERMISSION_BASE_URL:http://127.0.0.1:8103}
+    permission-base-url: ${CARGO_PERMISSION_BASE_URL:http://127.0.0.1:8203}
     permission-internal-token: ${CARGO_PERMISSION_INTERNAL_TOKEN}
     internal-token: ${CARGO_AUCTION_INTERNAL_TOKEN}
     bid-rate-limit-per-second: ${CARGO_AUCTION_BID_RATE_LIMIT:5}

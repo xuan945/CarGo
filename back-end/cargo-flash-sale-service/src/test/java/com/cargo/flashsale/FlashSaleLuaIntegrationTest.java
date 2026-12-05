@@ -1,6 +1,7 @@
 package com.cargo.flashsale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,8 +21,15 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 class FlashSaleLuaIntegrationTest {
     @Test
     void reservesExactlyAvailableStockUnderConcurrency() throws Exception {
-        RedisStandaloneConfiguration configuration=new RedisStandaloneConfiguration("172.26.99.163",6379);
-        configuration.setUsername("default");configuration.setPassword("18222842971");
+        String host = System.getenv("CARGO_TEST_REDIS_HOST");
+        assumeTrue(host != null && !host.isBlank(), "Configure CARGO_TEST_REDIS_HOST to run against a dedicated test Redis");
+        int port = Integer.parseInt(System.getenv().getOrDefault("CARGO_TEST_REDIS_PORT", "16379"));
+        RedisStandaloneConfiguration configuration = new RedisStandaloneConfiguration(host, port);
+        configuration.setUsername(System.getenv().getOrDefault("CARGO_TEST_REDIS_USERNAME", "default"));
+        String password = System.getenv("CARGO_TEST_REDIS_PASSWORD");
+        if (password != null && !password.isBlank()) {
+            configuration.setPassword(password);
+        }
         LettuceConnectionFactory connectionFactory=new LettuceConnectionFactory(configuration);
         connectionFactory.afterPropertiesSet();connectionFactory.start();
         StringRedisTemplate redis=new StringRedisTemplate(connectionFactory);redis.afterPropertiesSet();

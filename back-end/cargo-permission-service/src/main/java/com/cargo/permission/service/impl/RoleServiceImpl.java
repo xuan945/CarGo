@@ -288,23 +288,84 @@ public class RoleServiceImpl implements RoleService {
     }
 
     /** 创建角色编码冲突异常。 */
-    private BusinessException roleCodeExists() { return new BusinessException("ROLE_CODE_EXISTS", "角色编码已存在", HttpStatus.CONFLICT); }
+    private BusinessException roleCodeExists() {
+        return new BusinessException(
+                "ROLE_CODE_EXISTS",
+                "角色编码已存在",
+                HttpStatus.CONFLICT
+        );
+    }
+
     /** 创建角色不存在异常。 */
-    private BusinessException roleNotFound() { return new BusinessException("ROLE_NOT_FOUND", "角色不存在", HttpStatus.NOT_FOUND); }
+    private BusinessException roleNotFound() {
+        return new BusinessException(
+                "ROLE_NOT_FOUND",
+                "角色不存在",
+                HttpStatus.NOT_FOUND
+        );
+    }
+
     /** 创建内置角色只读异常。 */
-    private BusinessException builtinRoleReadOnly() { return new BusinessException("BUILTIN_ROLE_READ_ONLY", "平台内置角色不能修改或删除", HttpStatus.FORBIDDEN); }
+    private BusinessException builtinRoleReadOnly() {
+        return new BusinessException(
+                "BUILTIN_ROLE_READ_ONLY",
+                "平台内置角色不能修改或删除",
+                HttpStatus.FORBIDDEN
+        );
+    }
+
     /** 创建范围类型不合法异常。 */
-    private BusinessException invalidScopeType() { return new BusinessException("INVALID_SCOPE_TYPE", "角色范围类型不合法", HttpStatus.BAD_REQUEST); }
+    private BusinessException invalidScopeType() {
+        return new BusinessException(
+                "INVALID_SCOPE_TYPE",
+                "角色范围类型不合法",
+                HttpStatus.BAD_REQUEST
+        );
+    }
+
     /** 创建角色状态不合法异常。 */
-    private BusinessException invalidRoleStatus() { return new BusinessException("INVALID_ROLE_STATUS", "角色状态不合法", HttpStatus.BAD_REQUEST); }
+    private BusinessException invalidRoleStatus() {
+        return new BusinessException(
+                "INVALID_ROLE_STATUS",
+                "角色状态不合法",
+                HttpStatus.BAD_REQUEST
+        );
+    }
+
     /** 创建乐观锁冲突异常。 */
-    private BusinessException versionConflict() { return new BusinessException("VERSION_CONFLICT", "数据已被其他请求修改，请刷新后重试", HttpStatus.CONFLICT); }
+    private BusinessException versionConflict() {
+        return new BusinessException(
+                "VERSION_CONFLICT",
+                "数据已被其他请求修改，请刷新后重试",
+                HttpStatus.CONFLICT
+        );
+    }
+
     /** 创建策略范围不合法异常。 */
-    private BusinessException invalidPolicyScope() { return new BusinessException("INVALID_POLICY_SCOPE", "策略范围只能是TENANT或组织ID", HttpStatus.BAD_REQUEST); }
+    private BusinessException invalidPolicyScope() {
+        return new BusinessException(
+                "INVALID_POLICY_SCOPE",
+                "策略范围只能是TENANT或组织ID",
+                HttpStatus.BAD_REQUEST
+        );
+    }
+
     /** 创建目录策略引用不合法异常。 */
-    private BusinessException invalidCatalogPolicy() { return new BusinessException("INVALID_CATALOG_POLICY", "权限点或数据范围不属于当前已发布资源目录", HttpStatus.BAD_REQUEST); }
+    private BusinessException invalidCatalogPolicy() {
+        return new BusinessException(
+                "INVALID_CATALOG_POLICY",
+                "权限点或数据范围不属于当前已发布资源目录",
+                HttpStatus.BAD_REQUEST
+        );
+    }
     /**
      * 创建角色仍有成员绑定异常
      */
-    private BusinessException roleStillAssigned() { return new BusinessException("ROLE_STILL_ASSIGNED", "角色仍有有效成员绑定，不能删除", HttpStatus.CONFLICT); }
+    private BusinessException roleStillAssigned() {
+        return new BusinessException(
+                "ROLE_STILL_ASSIGNED",
+                "角色仍有有效成员绑定，不能删除",
+                HttpStatus.CONFLICT
+        );
+    }
 }

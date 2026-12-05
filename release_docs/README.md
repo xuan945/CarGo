@@ -3,6 +3,7 @@
 CarGo 把经销后台与消费者门户连在一起。经销商在后台组织成员、授权和发布车源。买家在门户找车、询价、预约、竞拍、抢购，也可以在登录后使用 AI 助手查询本站在售车辆。
 
 - [部署与数据恢复](#部署与数据恢复)
+- [拉取源码后的本地中间件与私有配置](../docs/LOCAL-ENVIRONMENT.md)
 - [功能与使用入口](#功能与使用入口)
 - [三条端到端业务流程](#三条端到端业务流程)
 - [运行与排障](#运行与排障)
@@ -29,18 +30,6 @@ bash scripts/restore.sh
 
 归档采集于 2026-12-05，恢复脚本对空目录执行首次初始化，不会覆盖已存在的运行目录。脚本先还原文件，再启动存储容器与导入 MySQL，最后启动业务服务和 Nginx。每次恢复请使用独立环境。各存储分别采样，快照不构成跨服务事务。首次恢复后重新登录，新的 JWT 签名密钥会使旧环境的登录令牌失效。
 
-### 数据归档和 Langfuse 的范围
-
-| 组件 | 归档范围及恢复方式 |
-| --- | --- |
-| MySQL 8.4 | 独立 `cargo` 库的逻辑备份，含账号、组织、RBAC、ABAC 和业务记录。导入到新 MySQL `cargo` 库 |
-| Redis | RDB 快照，在容器首次启动前恢复到数据目录 |
-| RabbitMQ | 持久化节点数据及单独导出的队列定义。恢复时保留原节点名和目录，节点数据随卷恢复，定义可用于排障 |
-| Neo4j、MinIO | CarGo 独立容器的数据挂载，通过 Windows 卷影复制采集，按崩溃恢复一致性处理。Neo4j 历史日志不参与导入 |
-| Agent | SQLite 在线备份，保留现存会话与知识库记录。当源端检查点库非空时一并导出 |
-| Qdrant、Elasticsearch | 源端为其他项目共享服务。盘点时 Qdrant 无 CarGo 集合，Elasticsearch 的 CarGo 索引返回 404。新环境启动独立实例，Agent 按需写入 CarGo 集合与索引 |
-| Langfuse | `cargo-langfuse` 是独立 Compose 项目，只为 Agent 提供可选追踪。其 Web、Worker、PostgreSQL、ClickHouse、Redis、MinIO 及所有追踪数据均排除 |
-
 ### 配置地址和密钥
 
 默认部署通过同一 Nginx 服务提供静态前端、`/api/v1` 和拍卖 WebSocket `/ws/auctions/`。`.env` 是部署参数，`compose.yaml` 中的 `mysql`、`redis`、`rabbitmq` 等是 Compose 内部 DNS 名称。
@@ -52,7 +41,6 @@ bash scripts/restore.sh
 | `front-end/.env.development` 或 `.env.development.local` | `VITE_API_BASE_URL=/api/v1`、`VITE_AGENT_BASE_URL=/api/v1`、`VITE_WS_BASE_URL=/ws`、`VITE_MOCK_DOMAINS=`。需覆盖开发代理时，设置 `VITE_LOCAL_AUTH_URL`、`VITE_LOCAL_ORGANIZATION_URL`、`VITE_LOCAL_PERMISSION_URL`、`VITE_LOCAL_VEHICLE_URL`、`VITE_LOCAL_LEAD_URL`、`VITE_LOCAL_AUCTION_URL`、`VITE_LOCAL_FLASH_SALE_URL`、`VITE_LOCAL_AGENT_URL`。变量对应 `vite.config.js` |
 | 平台管理员 ID | 默认 `1`。修改部署的 `CARGO_PLATFORM_SUPER_ADMIN_USER_IDS` 时，用相同的 ID 列表设置 `VITE_PLATFORM_SUPER_ADMIN_USER_IDS` 后重新构建前端。这个设置须与已有数据库账号对应 |
 | Agent 配置 | 在 `release_docs/.env` 填 `DASHSCOPE_API_KEY`，必要时设置模型、兼容 API 地址和 `CARGO_AGENT_RERANK_URL`。Java 和 Agent 必须使用相同的 JWT 密钥及签发者。语义索引默认采用 `qwen3.7-text-embedding-flash`、1024 维，变更后重建相关向量索引。联网降级默认关闭 |
-| 可选 Langfuse | 使用独立部署或云服务时填 `LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`。从 Agent 容器访问宿主机时，需要使用容器可访问的地址。留空可启动 CarGo，Agent 只是不上传追踪 |
 
 修改容器运行参数后在 `release_docs` 执行 `docker compose up -d`。修改前端变量后执行 `bash scripts/build.sh` 并刷新页面。快照中的 RabbitMQ 节点名与数据目录关联，恢复时沿用生成的配置。
 
@@ -210,4 +198,4 @@ docker compose start
 - **AI 服务有健康响应但回答失败**：核对 DashScope 密钥、模型名称及账号可用权限，然后查看 Agent 日志。RAG 效果需要先通过管理员接口导入知识，并保证 Qdrant 和 Elasticsearch 可写。
 - **Docker 查询也失败**：先用 SSH 核对宿主机磁盘与 Docker 引擎状态。Windows 上优先恢复 Docker Desktop 和 WSL 后端，然后检查容器健康以及 MySQL、Redis、RabbitMQ 的实际端口映射。
 
-发布脚本位于 [`scripts/`](scripts/)。快照导出使用 [`export-data.ps1`](scripts/export-data.ps1)，镜像归档使用 [`export-images.sh`](scripts/export-images.sh)，浏览器截图可用 [`capture-guide.mjs`](scripts/capture-guide.mjs) 重新采集。快照归档和脚本的检查记录见 [发布清单](MANIFEST.md)。
+发布脚本位于 [`scripts/`](scripts/)。快照导出使用 [`export-data.ps1`](scripts/export-data.ps1)，镜像归档使用 [`export-images.sh`](scripts/export-images.sh)，浏览器截图可用 [`capture-guide.mjs`](scripts/capture-guide.mjs) 重新采集。

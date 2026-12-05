@@ -1,7 +1,7 @@
 package com.cargo.lead.controller;
 
 import com.cargo.common.api.ApiResponse;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.lead.dto.AssignLeadRequest;
 import com.cargo.lead.dto.CreateLeadRequest;
@@ -57,7 +57,7 @@ public class LeadController {
      * 分页查询当前用户 ABAC 范围内的销售线索
      */
     @GetMapping
-    @RequirePermission("sales_lead:read")
+    @RbacRequirePermission("sales_lead:read")
     public ApiResponse<LeadPageResponse> list(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -78,7 +78,7 @@ public class LeadController {
      * 查询当前用户 ABAC 范围内的单条线索详情
      */
     @GetMapping("/{leadId}")
-    @RequirePermission("sales_lead:read")
+    @RbacRequirePermission("sales_lead:read")
     public ApiResponse<LeadDetailResponse> detail(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -96,7 +96,7 @@ public class LeadController {
      * 将线索分配给车辆所属门店内具备跟进权限的用户
      */
     @PatchMapping("/{leadId}/assignee")
-    @RequirePermission("sales_lead:assign")
+    @RbacRequirePermission("sales_lead:assign")
     public ApiResponse<LeadDetailResponse> assign(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -115,7 +115,7 @@ public class LeadController {
      * 按线索状态机记录跟进结果和备注
      */
     @PatchMapping("/{leadId}")
-    @RequirePermission("sales_lead:follow")
+    @RbacRequirePermission("sales_lead:follow")
     public ApiResponse<LeadResponse> follow(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,

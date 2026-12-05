@@ -8,7 +8,8 @@ public record AbacDataScope(
         List<Long> organizationIds,
         List<Long> userRestrictedOrganizationIds,
         String userField,
-        Long userId
+        Long userId,
+        List<AbacFieldMask> fieldMasks
 ) {
     public boolean userScoped() { return userField != null && !userField.isBlank(); }
 

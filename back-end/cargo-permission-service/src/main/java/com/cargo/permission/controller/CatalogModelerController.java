@@ -2,7 +2,7 @@ package com.cargo.permission.controller;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.observability.AuditOperation;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.permission.dto.PermissionModelDocument;
 import com.cargo.permission.dto.CreatePlatformRoleRequest;
@@ -45,7 +45,7 @@ public class CatalogModelerController {
 
     /** 查询不可由租户编辑的平台角色模板 */
     @GetMapping("/platform-roles")
-    @RequirePermission("business_model:manage")
+    @RbacRequirePermission("business_model:manage")
     @AuditOperation(action = "PLATFORM_ROLE_LIST_VIEWED", resourceType = "business_model")
     public ApiResponse<List<PermissionRole>> getPlatformRoles(@RequestHeader("Authorization") String authorization,
                                                               @RequestHeader(value="X-Request-Id",required=false) String requestId) {
@@ -54,7 +54,7 @@ public class CatalogModelerController {
 
     /** 创建一个创建后不可修改和删除的平台角色模板 */
     @PostMapping("/platform-roles")
-    @RequirePermission("business_model:manage")
+    @RbacRequirePermission("business_model:manage")
     @AuditOperation(action = "PLATFORM_ROLE_CREATED", resourceType = "business_model")
     public ApiResponse<PermissionRole> createPlatformRole(@RequestHeader("Authorization") String authorization,
                                                           @RequestHeader(value="X-Request-Id",required=false) String requestId,
@@ -65,7 +65,7 @@ public class CatalogModelerController {
 
     /** 编辑平台角色模板，角色编码保持不变。 */
     @PutMapping("/platform-roles/{roleId}")
-    @RequirePermission("business_model:manage")
+    @RbacRequirePermission("business_model:manage")
     @AuditOperation(
             action = "PLATFORM_ROLE_UPDATED",
             resourceType = "business_model",
@@ -80,7 +80,7 @@ public class CatalogModelerController {
 
     /** 获取当前平台业务模型 */
     @GetMapping("/catalog")
-    @RequirePermission("business_model:manage")
+    @RbacRequirePermission("business_model:manage")
     @AuditOperation(action = "BUSINESS_MODEL_VIEWED", resourceType = "business_model")
     public ApiResponse<PermissionModelDocument> getModel(@RequestHeader("Authorization") String authorization,
                                                          @RequestHeader(value="X-Request-Id",required=false) String requestId) {
@@ -89,7 +89,7 @@ public class CatalogModelerController {
 
     /** 原子替换当前平台业务模型 */
     @PutMapping("/catalog")
-    @RequirePermission("business_model:manage")
+    @RbacRequirePermission("business_model:manage")
     @AuditOperation(action = "BUSINESS_MODEL_REPLACED", resourceType = "business_model")
     public ApiResponse<PermissionModelDocument> replaceModel(@RequestHeader("Authorization") String authorization,
                                                              @RequestHeader(value="X-Request-Id",required=false) String requestId,
@@ -99,7 +99,7 @@ public class CatalogModelerController {
 
     /** 扫描当前数据库的全部表名和字段名，结果暂存内存供前端编辑 */
     @PostMapping("/schema-scans")
-    @RequirePermission("business_model:manage")
+    @RbacRequirePermission("business_model:manage")
     @AuditOperation(
             action = "SCHEMA_SCAN_REQUEST_REJECTED",
             resourceType = "schema_scan",
@@ -113,7 +113,7 @@ public class CatalogModelerController {
 
     /** 查询已确认保存的历史快照，不返回临时扫描结果。 */
     @GetMapping("/schema-scans")
-    @RequirePermission("business_model:manage")
+    @RbacRequirePermission("business_model:manage")
     @AuditOperation(action = "SCHEMA_SNAPSHOT_HISTORY_VIEWED", resourceType = "schema_scan")
     public ApiResponse<List<SchemaSnapshotSummaryResponse>> listScans(
             @RequestHeader("Authorization") String authorization,
@@ -126,7 +126,7 @@ public class CatalogModelerController {
 
     /** 确认前端编辑后的敏感级别，并将字段快照保存到数据库 */
     @PostMapping("/schema-scans/{scanId}/confirm")
-    @RequirePermission("business_model:manage")
+    @RbacRequirePermission("business_model:manage")
     @AuditOperation(
             action = "SCHEMA_SNAPSHOT_CONFIRM_REJECTED",
             resourceType = "schema_scan",
@@ -137,13 +137,22 @@ public class CatalogModelerController {
                                                         @RequestHeader(value="X-Request-Id",required=false) String requestId,
                                                         @PathVariable String scanId,
                                                         @Valid @RequestBody SaveSchemaSnapshotRequest request) {
-        CurrentUser user=currentUser(); String id=resolveRequestId(requestId);
-        return ApiResponse.success(schemaScanService.confirm(scanId,request,new AuditContext(user.tenantId(),user.userId(),id)),id);
+        CurrentUser user = currentUser();
+        String resolvedRequestId = resolveRequestId(requestId);
+        AuditContext auditContext = new AuditContext(
+                user.tenantId(),
+                user.userId(),
+                resolvedRequestId
+        );
+        return ApiResponse.success(
+                schemaScanService.confirm(scanId, request, auditContext),
+                resolvedRequestId
+        );
     }
 
     /** 查询临时扫描结果或已确认的字段快照 */
     @GetMapping("/schema-scans/{scanId}")
-    @RequirePermission("business_model:manage")
+    @RbacRequirePermission("business_model:manage")
     @AuditOperation(
             action = "SCHEMA_SNAPSHOT_VIEWED",
             resourceType = "schema_scan",
@@ -152,13 +161,28 @@ public class CatalogModelerController {
     public ApiResponse<SchemaScanResponse> getScan(@RequestHeader("Authorization") String authorization,
                                                    @RequestHeader(value="X-Request-Id",required=false) String requestId,
                                                    @PathVariable String scanId) {
-        CurrentUser user=currentUser(); String id=resolveRequestId(requestId);
-        return ApiResponse.success(schemaScanService.get(scanId,new AuditContext(user.tenantId(),user.userId(),id)),id);
+        CurrentUser user = currentUser();
+        String resolvedRequestId = resolveRequestId(requestId);
+        AuditContext auditContext = new AuditContext(
+                user.tenantId(),
+                user.userId(),
+                resolvedRequestId
+        );
+        return ApiResponse.success(
+                schemaScanService.get(scanId, auditContext),
+                resolvedRequestId
+        );
     }
 
     /** 解析请求追踪 ID */
-    private String resolveRequestId(String requestId) { return requestId==null||requestId.isBlank()?UUID.randomUUID().toString():requestId; }
+    private String resolveRequestId(String requestId) {
+        return requestId == null || requestId.isBlank()
+                ? UUID.randomUUID().toString()
+                : requestId;
+    }
 
     /** 获取 RBAC 切面已经校验的平台管理员身份。 */
-    private CurrentUser currentUser() { return RbacAuthorizationContext.requirePrincipal(CurrentUser.class); }
+    private CurrentUser currentUser() {
+        return RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
+    }
 }

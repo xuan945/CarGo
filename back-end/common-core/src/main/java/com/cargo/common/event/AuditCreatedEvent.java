@@ -12,7 +12,9 @@ package com.cargo.common.event;
  * - action：业务动作。
  * - resourceType、resourceId：被操作资源类型与标识。
  * - requestId：请求追踪标识。
- * - outcome：SUCCESS 或 FAILURE。
+ * - outcome：SUCCESS 表示业务动作完成，FAILURE 表示业务动作失败。
+ *
+ * 本事件是不可变传输对象，不对应任何服务的数据库表。
  */
 public record AuditCreatedEvent(
         String eventId,

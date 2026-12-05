@@ -17,16 +17,19 @@ public @interface AuditOperation {
 
     /**
      * 返回稳定的审计动作编码
+     * 应使用业务动作而非 HTTP 动词，以便审计检索跨接口保持一致
      */
     String action();
 
     /**
      * 返回审计资源类型
+     * 应与业务建模器和审计索引中登记的资源编码一致
      */
     String resourceType();
 
     /**
      * 返回用于提取资源主键的 URI 路径变量名称，为空时使用请求方法和路径
+     * 仅支持 Spring MVC 已解析的路径变量，避免从未校验的请求体中提取审计标识
      */
     String resourceIdVariable() default "";
 

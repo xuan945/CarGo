@@ -10,6 +10,7 @@ public record RbacAuthorizationDecision(String reason, Object principal) {
 
     /**
      * 创建不需要区分特殊管理员身份的普通放行结果
+     * principal 为空时，后续代码不得调用 requirePrincipal 获取业务用户
      */
     public static RbacAuthorizationDecision allowed() {
         return new RbacAuthorizationDecision("ALLOWED", null);
@@ -17,6 +18,7 @@ public record RbacAuthorizationDecision(String reason, Object principal) {
 
     /**
      * 创建携带可信用户上下文的普通放行结果
+     * 身份对象仅在当前请求使用，不得序列化到响应、日志或消息队列
      */
     public static RbacAuthorizationDecision allowed(Object principal) {
         return new RbacAuthorizationDecision("ALLOWED", principal);

@@ -18,6 +18,7 @@ import com.cargo.vehicle.dto.AbacDataScope;
 import com.cargo.vehicle.token.CurrentUser;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
@@ -156,7 +157,22 @@ public class PreOwnedVehicleServiceImpl implements PreOwnedVehicleService {
     @Override
     public PreOwnedVehicleDetailResponse managementDetail(long tenantId, long id) {
         PreOwnedVehicle item = get(tenantId, id);
-        return new PreOwnedVehicleDetailResponse(item.getId(), item.getTenantId(), item.getOrganizationId(), item.getBrand(), item.getSeries(), item.getModel(), item.getVin(), item.getListedPrice(), repository.findAcquisitionCost(id, tenantId), item.getConditionSummary(), item.getInspectionReportJson(), item.getStatus(), item.getVersion());
+        BigDecimal acquisitionCost = repository.findAcquisitionCost(id, tenantId);
+        return new PreOwnedVehicleDetailResponse(
+                item.getId(),
+                item.getTenantId(),
+                item.getOrganizationId(),
+                item.getBrand(),
+                item.getSeries(),
+                item.getModel(),
+                item.getVin(),
+                item.getListedPrice(),
+                acquisitionCost,
+                item.getConditionSummary(),
+                item.getInspectionReportJson(),
+                item.getStatus(),
+                item.getVersion()
+        );
     }
 
     /**
@@ -165,7 +181,7 @@ public class PreOwnedVehicleServiceImpl implements PreOwnedVehicleService {
     @Override
     public PublicPreOwnedVehicleResponse getPublished(long id) {
         PreOwnedVehicle vehicle = repository.findPublishedById(id).orElseThrow(() -> notFound());
-        return new PublicPreOwnedVehicleResponse(vehicle.getId(), vehicle.getBrand(), vehicle.getSeries(), vehicle.getModel(), vehicle.getListedPrice(), vehicle.getConditionSummary());
+        return toPublicResponse(vehicle);
     }
 
     /**
@@ -175,13 +191,17 @@ public class PreOwnedVehicleServiceImpl implements PreOwnedVehicleService {
     @Transactional
     public PreOwnedVehicle update(long tenantId, long id, UpdatePreOwnedVehicleRequest request) {
         PreOwnedVehicle current = get(tenantId, id);
-        if (request.version() == null) throw conflict();
+        if (request.version() == null) {
+            throw conflict();
+        }
         current.setBrand(request.brand() == null ? null : request.brand().trim());
         current.setSeries(request.series() == null ? null : request.series().trim());
         current.setModel(request.model() == null ? null : request.model().trim());
         current.setListedPrice(request.listedPrice());
         current.setVersion(request.version());
-        if (repository.updateDraft(current) != 1) throw conflict();
+        if (repository.updateDraft(current) != 1) {
+            throw conflict();
+        }
         return get(tenantId, id);
     }
 
@@ -194,9 +214,24 @@ public class PreOwnedVehicleServiceImpl implements PreOwnedVehicleService {
         PreOwnedVehicle before = get(tenantId, id);
         try {
             String afterJson = mapper.writeValueAsString(request.report());
-            if (repository.replaceReport(id, tenantId, afterJson, request.version()) != 1) throw conflict();
-            auditRepository.recordReportReplacement(tenantId, actorUserId, id, before.getInspectionReportJson(), afterJson, requestId);
-            auditRepository.createReportAuditOutbox(UUID.randomUUID().toString(), tenantId, actorUserId, id, requestId);
+            if (repository.replaceReport(id, tenantId, afterJson, request.version()) != 1) {
+                throw conflict();
+            }
+            auditRepository.recordReportReplacement(
+                    tenantId,
+                    actorUserId,
+                    id,
+                    before.getInspectionReportJson(),
+                    afterJson,
+                    requestId
+            );
+            auditRepository.createReportAuditOutbox(
+                    UUID.randomUUID().toString(),
+                    tenantId,
+                    actorUserId,
+                    id,
+                    requestId
+            );
             return get(tenantId, id);
         } catch (BusinessException exception) {
             throw exception;
@@ -211,7 +246,9 @@ public class PreOwnedVehicleServiceImpl implements PreOwnedVehicleService {
     @Override
     @Transactional
     public PreOwnedVehicle publish(long tenantId, long id, long version) {
-        if (repository.publish(id, tenantId, version) != 1) throw conflict();
+        if (repository.publish(id, tenantId, version) != 1) {
+            throw conflict();
+        }
         return get(tenantId, id);
     }
 
@@ -221,7 +258,9 @@ public class PreOwnedVehicleServiceImpl implements PreOwnedVehicleService {
     @Override
     @Transactional
     public PreOwnedVehicle unpublish(long tenantId, long id, long version) {
-        if (repository.unpublish(id, tenantId, version) != 1) throw conflict();
+        if (repository.unpublish(id, tenantId, version) != 1) {
+            throw conflict();
+        }
         return get(tenantId, id);
     }
 
@@ -231,7 +270,9 @@ public class PreOwnedVehicleServiceImpl implements PreOwnedVehicleService {
     @Override
     @Transactional
     public void deleteDraft(long tenantId, long id, long version) {
-        if (repository.deleteDraft(id, tenantId, version) != 1) throw conflict();
+        if (repository.deleteDraft(id, tenantId, version) != 1) {
+            throw conflict();
+        }
     }
 
     /**
@@ -242,29 +283,70 @@ public class PreOwnedVehicleServiceImpl implements PreOwnedVehicleService {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(pageSize, 1), 100);
         String normalizedBrand = normalizeOptionalBrand(brand);
-        List<PublicPreOwnedVehicleResponse> items = repository.findPublished(normalizedBrand, safeSize, (safePage - 1) * safeSize).stream().map(v -> new PublicPreOwnedVehicleResponse(v.getId(), v.getBrand(), v.getSeries(), v.getModel(), v.getListedPrice(), v.getConditionSummary())).toList();
-        return new VehiclePageResponse<>(items, repository.countPublished(normalizedBrand), safePage, safeSize);
+        int offset = (safePage - 1) * safeSize;
+        List<PublicPreOwnedVehicleResponse> items = repository
+                .findPublished(normalizedBrand, safeSize, offset)
+                .stream()
+                .map(this::toPublicResponse)
+                .toList();
+        long total = repository.countPublished(normalizedBrand);
+        return new VehiclePageResponse<>(items, total, safePage, safeSize);
     }
 
     /**
      * 分页读取指定组织的二手车管理列表。
      */
     @Override
-    public VehiclePageResponse<PreOwnedVehicle> listByOrganizations(long tenantId, List<Long> organizationIds, String status, int page, int pageSize) {
+    public VehiclePageResponse<PreOwnedVehicle> listByOrganizations(
+            long tenantId,
+            List<Long> organizationIds,
+            String status,
+            int page,
+            int pageSize
+    ) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(pageSize, 1), 100);
         String validatedStatus = validateStatus(status);
-        return new VehiclePageResponse<>(repository.findByOrganizations(tenantId, organizationIds, validatedStatus, safeSize, (safePage - 1) * safeSize), repository.countByOrganizations(tenantId, organizationIds, validatedStatus), safePage, safeSize);
+        int offset = (safePage - 1) * safeSize;
+        List<PreOwnedVehicle> items = repository.findByOrganizations(
+                tenantId,
+                organizationIds,
+                validatedStatus,
+                safeSize,
+                offset
+        );
+        long total = repository.countByOrganizations(
+                tenantId,
+                organizationIds,
+                validatedStatus
+        );
+        return new VehiclePageResponse<>(items, total, safePage, safeSize);
     }
 
     /**
      * 校验管理列表仅按当前三态筛选
      */
     private String validateStatus(String status) {
-        if (status == null || status.isBlank()) return null;
+        if (status == null || status.isBlank()) {
+            return null;
+        }
         String normalizedStatus = status.trim().toUpperCase();
-        if (List.of("DRAFT", "PUBLISHED").contains(normalizedStatus)) return normalizedStatus;
+        if (List.of("DRAFT", "PUBLISHED").contains(normalizedStatus)) {
+            return normalizedStatus;
+        }
         throw new BusinessException("INVALID_VEHICLE_STATUS", "车辆状态不合法", HttpStatus.BAD_REQUEST);
+    }
+
+    /** 将二手车实体转换为不包含 VIN、成本和检测报告的公开响应 */
+    private PublicPreOwnedVehicleResponse toPublicResponse(PreOwnedVehicle vehicle) {
+        return new PublicPreOwnedVehicleResponse(
+                vehicle.getId(),
+                vehicle.getBrand(),
+                vehicle.getSeries(),
+                vehicle.getModel(),
+                vehicle.getListedPrice(),
+                vehicle.getConditionSummary()
+        );
     }
 
     /**

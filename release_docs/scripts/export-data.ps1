@@ -1,7 +1,12 @@
 # On the Windows source host. Archive stays in the caller's chosen private staging directory.
-param([Parameter(Mandatory = $true)][string]$Destination)
+param(
+    [Parameter(Mandatory = $true)][string]$Destination,
+    [Parameter(Mandatory = $true)][string]$DataRoot
+)
 $ErrorActionPreference = 'Stop'
-$dataRoot = 'C:\Cache File\CarGo\data'
+$dataRoot = (Get-Item -LiteralPath $DataRoot).FullName
+$volumeRoot = [IO.Path]::GetPathRoot($dataRoot)
+if ($volumeRoot -notmatch '^[A-Za-z]:\\$') { throw 'DataRoot must be on a local Windows volume' }
 if (Test-Path -LiteralPath $Destination) { throw 'Destination already exists' }
 New-Item -ItemType Directory -Path $Destination | Out-Null
 $tag = [Guid]::NewGuid().ToString('N')
@@ -81,7 +86,7 @@ $dotenv = foreach ($item in $secrets.GetEnumerator()) {
 
 # A host volume shadow copy gives a crash-consistent image of these three bind mounts
 # without pausing live containers. MySQL, Redis and SQLite use native backups above.
-$shadowResult = Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume='C:\'; Context='ClientAccessible' }
+$shadowResult = Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume=$volumeRoot; Context='ClientAccessible' }
 if ($shadowResult.ReturnValue -ne 0) { throw "VSS snapshot failed, return value $($shadowResult.ReturnValue)" }
 $link = Join-Path $env:TEMP "cargo-shadow-$tag"
 try {
@@ -90,7 +95,7 @@ try {
     $linkCommand = 'mklink /d "' + $link + '" "' + $shadow.DeviceObject + '\"'
     & cmd.exe /d /c $linkCommand | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Could not expose temporary shadow-copy path' }
-    $shadowRoot = Join-Path $link $dataRoot.Substring(3)
+    $shadowRoot = Join-Path $link $dataRoot.Substring($volumeRoot.Length)
     $payload = Join-Path $Destination 'bind-mounts.tar.gz'
     & tar.exe -czf $payload -C $shadowRoot rabbitmq neo4j/data minio
     if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $payload).Length -eq 0) { throw 'Bind mount archive failed' }

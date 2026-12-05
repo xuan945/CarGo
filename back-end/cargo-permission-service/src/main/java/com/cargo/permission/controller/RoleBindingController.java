@@ -2,7 +2,7 @@ package com.cargo.permission.controller;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.observability.AuditOperation;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.permission.dto.RoleBindingRequest;
 import com.cargo.permission.dto.RoleBindingResponse;
@@ -43,7 +43,7 @@ public class RoleBindingController {
 
     /** 查询当前租户全部角色绑定 */
     @GetMapping
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     @AuditOperation(action = "ROLE_BINDING_LIST_VIEWED", resourceType = "role_binding")
     public ApiResponse<List<RoleBindingResponse>> list(@RequestHeader("Authorization") String authorization,
                                                        @RequestHeader(value="X-Request-Id",required=false) String requestId) {
@@ -55,7 +55,7 @@ public class RoleBindingController {
     @GetMapping("/me")
     public ApiResponse<?> currentUserRoles(@RequestHeader("Authorization") String authorization,
                                            @RequestHeader(value="X-Request-Id",required=false) String requestId) {
-        // 此接口不标注 RequirePermission，普通后台用户也需要读取自己的角色摘要。
+        // 此接口不标注 RbacRequirePermission，普通后台用户也需要读取自己的角色摘要。
         // 因此它自行完成一次认证，不能依赖仅由 RBAC 切面写入的请求上下文。
         CurrentUser user=verifier.verify(authorization);
         return ApiResponse.success(service.getCurrentUserRoles(user.tenantId(), user.userId()),resolve(requestId));
@@ -63,7 +63,7 @@ public class RoleBindingController {
 
     /** 创建当前租户用户组织角色绑定 */
     @PostMapping
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     @AuditOperation(action = "ROLE_BINDING_CREATED", resourceType = "role_binding")
     public ApiResponse<RoleBindingResponse> create(@RequestHeader("Authorization") String authorization,
                                                    @RequestHeader(value="X-Request-Id",required=false) String requestId,
@@ -74,7 +74,7 @@ public class RoleBindingController {
 
     /** 删除当前租户角色绑定 */
     @DeleteMapping("/{bindingId}")
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     @AuditOperation(
             action = "ROLE_BINDING_DELETED",
             resourceType = "role_binding",
@@ -83,10 +83,15 @@ public class RoleBindingController {
     public ApiResponse<Void> delete(@RequestHeader("Authorization") String authorization,
                                     @RequestHeader(value="X-Request-Id",required=false) String requestId,
                                     @PathVariable long bindingId) {
-        CurrentUser user=RbacAuthorizationContext.requirePrincipal(CurrentUser.class); service.deleteBinding(user.tenantId(),bindingId);
-        return ApiResponse.success(null,resolve(requestId));
+        CurrentUser user = RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
+        service.deleteBinding(user.tenantId(), bindingId);
+        return ApiResponse.success(null, resolve(requestId));
     }
 
     /** 解析请求追踪 ID */
-    private String resolve(String requestId) { return requestId==null||requestId.isBlank()?UUID.randomUUID().toString():requestId; }
+    private String resolve(String requestId) {
+        return requestId == null || requestId.isBlank()
+                ? UUID.randomUUID().toString()
+                : requestId;
+    }
 }

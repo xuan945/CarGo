@@ -2,7 +2,7 @@ package com.cargo.permission.controller;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.observability.AuditOperation;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.permission.dto.PermissionMatrixResponse;
 import com.cargo.permission.dto.PermissionPreviewRequest;
@@ -36,7 +36,7 @@ public class PermissionVisualizationController {
 
     /** 查询当前租户的角色权限矩阵。 */
     @GetMapping("/permissions/matrix")
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     @AuditOperation(action = "PERMISSION_MATRIX_VIEWED", resourceType = "permission")
     public ApiResponse<PermissionMatrixResponse> getMatrix(
             @RequestHeader("Authorization") String authorizationHeader,
@@ -51,7 +51,7 @@ public class PermissionVisualizationController {
 
     /** 预览一个用户在当前租户内的授权决策。 */
     @PostMapping("/permissions/preview")
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     @AuditOperation(action = "PERMISSION_DECISION_PREVIEWED", resourceType = "permission")
     public ApiResponse<PermissionPreviewResponse> preview(
             @RequestHeader("Authorization") String authorizationHeader,

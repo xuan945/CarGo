@@ -1,7 +1,7 @@
 package com.cargo.permission.controller;
 
 import com.cargo.common.api.ApiResponse;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.permission.dto.CreateRoleRequest;
 import com.cargo.permission.dto.UpdateRoleRequest;
@@ -47,7 +47,7 @@ public class RoleController {
      * 包含平台内置角色和当前租户自定义角色。
      */
     @GetMapping
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     public ApiResponse<List<PermissionRole>> getRoles(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
@@ -61,7 +61,7 @@ public class RoleController {
      * 角色编码和范围由角色业务服务校验。
      */
     @PostMapping
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     public ApiResponse<PermissionRole> createRole(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -82,7 +82,7 @@ public class RoleController {
      * 请求版本必须与数据库版本一致。
      */
     @PatchMapping("/{roleId}")
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     public ApiResponse<PermissionRole> updateRole(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -105,7 +105,7 @@ public class RoleController {
      * 平台内置角色由业务层拒绝删除。
      */
     @DeleteMapping("/{roleId}")
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     public ApiResponse<Void> deleteRole(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,

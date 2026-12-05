@@ -39,7 +39,14 @@ public interface TenantSensitiveFieldRepository {
 
     record SnapshotRow(long id, long tenantId, int snapshotVersion, String sourceSnapshotId) { }
     record PlatformSnapshot(String snapshotId, int snapshotVersion) { }
-    class SnapshotWrite { public Long id; public long tenantId; public int snapshotVersion; public String sourceSnapshotId; public long createdBy; }
+    /** 租户敏感字段快照写入参数，id 由 MyBatis 在新增时回填 */
+    class SnapshotWrite {
+        public Long id;
+        public long tenantId;
+        public int snapshotVersion;
+        public String sourceSnapshotId;
+        public long createdBy;
+    }
     record FieldWrite(long snapshotId, long entityId, long fieldId, String maskStrategy) { }
     record FieldRow(long entityId, long fieldId, String maskStrategy) { }
 }

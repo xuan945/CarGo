@@ -2,7 +2,7 @@ package com.cargo.vehicle.controller;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.security.RbacAuthorizationContext;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.vehicle.dto.*;
 import com.cargo.vehicle.entity.PreOwnedVehicle;
 import com.cargo.vehicle.service.PreOwnedVehicleService;
@@ -36,7 +36,7 @@ public class PreOwnedVehicleController {
      * 分页查询门户已发布二手车
      */
     @GetMapping
-    @RequirePermission(value = "pre_owned_vehicle:read", requestParameter = "organizationId")
+    @RbacRequirePermission(value = "pre_owned_vehicle:read", requestParameter = "organizationId")
     public ApiResponse<?> list(
             @RequestParam(required = false) String brand,
             @RequestParam(required = false) String status,
@@ -61,7 +61,7 @@ public class PreOwnedVehicleController {
      * 创建二手车草稿
      */
     @PostMapping
-    @RequirePermission("pre_owned_vehicle:create")
+    @RbacRequirePermission("pre_owned_vehicle:create")
     public ApiResponse<PreOwnedVehicle> create(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -76,7 +76,7 @@ public class PreOwnedVehicleController {
      * 更新二手车草稿
      */
     @PatchMapping("/{id}")
-    @RequirePermission("pre_owned_vehicle:update")
+    @RbacRequirePermission("pre_owned_vehicle:update")
     public ApiResponse<PreOwnedVehicle> update(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -92,7 +92,7 @@ public class PreOwnedVehicleController {
      * 查询当前租户二手车详情
      */
     @GetMapping("/{id}")
-    @RequirePermission(value = "pre_owned_vehicle:read", optional = true)
+    @RbacRequirePermission(value = "pre_owned_vehicle:read", optional = true)
     public ApiResponse<?> get(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -114,7 +114,7 @@ public class PreOwnedVehicleController {
      * 覆盖当前内嵌检测报告
      */
     @PutMapping("/{id}/inspection-report")
-    @RequirePermission("pre_owned_vehicle:update")
+    @RbacRequirePermission("pre_owned_vehicle:update")
     public ApiResponse<PreOwnedVehicle> replaceReport(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -130,7 +130,7 @@ public class PreOwnedVehicleController {
      * 发布二手车
      */
     @PostMapping("/{id}/publish")
-    @RequirePermission("pre_owned_vehicle:publish")
+    @RbacRequirePermission("pre_owned_vehicle:publish")
     public ApiResponse<PreOwnedVehicle> publish(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -146,7 +146,7 @@ public class PreOwnedVehicleController {
      * 将已发布二手车下架并退回草稿
      */
     @PostMapping("/{id}/unpublish")
-    @RequirePermission("pre_owned_vehicle:unpublish")
+    @RbacRequirePermission("pre_owned_vehicle:unpublish")
     public ApiResponse<PreOwnedVehicle> unpublish(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -162,7 +162,7 @@ public class PreOwnedVehicleController {
      * 删除未发布二手车草稿。
      */
     @DeleteMapping("/{id}")
-    @RequirePermission("pre_owned_vehicle:delete")
+    @RbacRequirePermission("pre_owned_vehicle:delete")
     public ApiResponse<Void> deleteDraft(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,

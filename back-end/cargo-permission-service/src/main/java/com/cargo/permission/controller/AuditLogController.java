@@ -2,7 +2,7 @@ package com.cargo.permission.controller;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.observability.AuditOperation;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.permission.dto.AuditLogPageResponse;
 import com.cargo.permission.service.AuditLogService;
@@ -31,7 +31,7 @@ public class AuditLogController {
 
     /** 分页检索当前租户平台审计记录。 */
     @GetMapping
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     @AuditOperation(action = "AUDIT_LOG_VIEWED", resourceType = "audit_log")
     public ApiResponse<AuditLogPageResponse> list(
             @RequestHeader("Authorization") String authorizationHeader,

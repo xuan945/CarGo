@@ -28,20 +28,30 @@ services:
     image: cargo/auth-service:uat
     restart: unless-stopped
     environment:
-      SERVER_PORT: 8101
+      SERVER_PORT: 8201
+      CARGO_AUTH_INTERNAL_TOKEN: ${CARGO_AUTH_INTERNAL_TOKEN:?Set CARGO_AUTH_INTERNAL_TOKEN in your local environment file}
+      CARGO_PERMISSION_INTERNAL_TOKEN: ${CARGO_PERMISSION_INTERNAL_TOKEN:?Set CARGO_PERMISSION_INTERNAL_TOKEN in your local environment file}
+      CARGO_PERMISSION_BASE_URL: http://cargo-permission-service:8203
       CARGO_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
       CARGO_DB_USERNAME: ${MYSQL_USER}
-      CARGO_DB_PASSWORD: ${MYSQL_PASSWORD}
+      CARGO_DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in your local environment file}
       CARGO_DB_INIT_MODE: always
-      CARGO_AUTH_JWT_SECRET: ${CARGO_AUTH_JWT_SECRET}
+      CARGO_REDIS_HOST: redis
+      CARGO_REDIS_PORT: 6379
+      CARGO_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in your local environment file}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in your local environment file}
+      CARGO_AUTH_JWT_SECRET: ${CARGO_AUTH_JWT_SECRET:?Set CARGO_AUTH_JWT_SECRET in your local environment file}
       TZ: UTC
-    expose: ["8101"]
+    expose: ["8201"]
     depends_on:
       mysql:
         condition: service_healthy
     networks: [cargo-private]
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://localhost:8101/actuator/health | grep -q '\"status\":\"UP\"'"]
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8201/actuator/health | grep -q '\"status\":\"UP\"'"]
       interval: 15s
       timeout: 5s
       retries: 8
@@ -59,23 +69,27 @@ services:
     image: cargo/permission-service:uat
     restart: unless-stopped
     environment:
-      SERVER_PORT: 8103
+      SERVER_PORT: 8203
+      CARGO_PERMISSION_INTERNAL_TOKEN: ${CARGO_PERMISSION_INTERNAL_TOKEN:?Set CARGO_PERMISSION_INTERNAL_TOKEN in your local environment file}
       CARGO_PERMISSION_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
       CARGO_DB_USERNAME: ${MYSQL_USER}
-      CARGO_DB_PASSWORD: ${MYSQL_PASSWORD}
+      CARGO_DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in your local environment file}
       CARGO_PERMISSION_DB_INIT_MODE: always
       CARGO_REDIS_HOST: redis
-      CARGO_REDIS_PASSWORD: ${REDIS_PASSWORD}
+      CARGO_REDIS_PORT: 6379
+      CARGO_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in your local environment file}
       RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in your local environment file}
       CARGO_NEO4J_URI: bolt://neo4j:7687
       CARGO_NEO4J_USERNAME: neo4j
-      CARGO_NEO4J_PASSWORD: ${NEO4J_AUTH}
-      CARGO_AUTH_JWT_SECRET: ${CARGO_AUTH_JWT_SECRET}
+      CARGO_NEO4J_PASSWORD: ${NEO4J_AUTH:?Set NEO4J_AUTH in your local environment file}
+      CARGO_AUTH_JWT_SECRET: ${CARGO_AUTH_JWT_SECRET:?Set CARGO_AUTH_JWT_SECRET in your local environment file}
       CARGO_PERMISSION_PLATFORM_SUPER_ADMIN_USER_IDS: ${CARGO_PERMISSION_PLATFORM_SUPER_ADMIN_USER_IDS:-1}
+      CARGO_PERMISSION_TRUSTED_NETWORK_CIDRS: ${CARGO_PERMISSION_TRUSTED_NETWORK_CIDRS:-}
       TZ: UTC
-    expose: ["8103"]
+    expose: ["8203"]
     depends_on:
       mysql:
         condition: service_healthy
@@ -87,7 +101,7 @@ services:
         condition: service_healthy
     networks: [cargo-private]
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://localhost:8103/actuator/health | grep -q '\"status\":\"UP\"'"]
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8203/actuator/health | grep -q '\"status\":\"UP\"'"]
       interval: 15s
       timeout: 5s
       retries: 8
@@ -104,12 +118,12 @@ services:
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in your local environment file}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in your local environment file}
       TZ: UTC
     command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--default-time-zone=+08:00"]
     ports:
-      - "3306:3306"
+      - "${CARGO_MYSQL_HOST_PORT:-13306}:3306"
     volumes:
       - type: bind
         source: ${CARGO_DATA_ROOT}/mysql
@@ -135,9 +149,9 @@ services:
       - -c
       - exec redis-server --appendonly yes --appendfsync everysec --requirepass "$$REDIS_PASSWORD"
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in your local environment file}
     ports:
-      - "6379:6379"
+      - "${CARGO_REDIS_HOST_PORT:-16379}:6379"
     volumes:
       - type: bind
         source: ${CARGO_DATA_ROOT}/redis
@@ -160,11 +174,11 @@ services:
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in your local environment file}
       TZ: UTC
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "${CARGO_RABBITMQ_HOST_PORT:-15673}:5672"
+      - "${CARGO_RABBITMQ_MANAGEMENT_HOST_PORT:-25673}:15672"
     volumes:
       - type: bind
         source: ${CARGO_DATA_ROOT}/rabbitmq
@@ -186,13 +200,13 @@ services:
     image: neo4j:5-community
     restart: unless-stopped
     environment:
-      NEO4J_AUTH: neo4j/${NEO4J_AUTH}
+      NEO4J_AUTH: neo4j/${NEO4J_AUTH:?Set NEO4J_AUTH in your local environment file}
       NEO4J_server_memory_heap_initial__size: 512m
       NEO4J_server_memory_heap_max__size: 1G
       NEO4J_server_memory_pagecache_size: 512m
     ports:
-      - "7474:7474"
-      - "7687:7687"
+      - "${CARGO_NEO4J_HTTP_HOST_PORT:-17474}:7474"
+      - "${CARGO_NEO4J_BOLT_HOST_PORT:-17687}:7687"
     volumes:
       - type: bind
         source: ${CARGO_DATA_ROOT}/neo4j/data
@@ -220,11 +234,11 @@ services:
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in your local environment file}
       TZ: UTC
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "${CARGO_MINIO_API_HOST_PORT:-19000}:9000"
+      - "${CARGO_MINIO_CONSOLE_HOST_PORT:-19001}:9001"
     volumes:
       - type: bind
         source: ${CARGO_DATA_ROOT}/minio

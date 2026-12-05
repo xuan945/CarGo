@@ -78,24 +78,63 @@ public class RabbitMqConfig {
                 .with("organization.status.changed");
     }
 
+    /** 声明统一平台审计事件消费队列 */
     @Bean
-    public Queue auditQueue() { return new Queue(AUDIT_QUEUE, true); }
+    public Queue auditQueue() {
+        return new Queue(AUDIT_QUEUE, true);
+    }
 
+    /** 将 audit.created 事件绑定到平台审计入库队列 */
     @Bean
     public Binding auditBinding(@Qualifier("auditQueue") Queue auditQueue, TopicExchange cargoEventExchange) {
-        return BindingBuilder.bind(auditQueue).to(cargoEventExchange).with("audit.created");
+        return BindingBuilder.bind(auditQueue)
+                .to(cargoEventExchange)
+                .with("audit.created");
     }
 
-    @Bean public Queue graphQueue() { return new Queue(GRAPH_QUEUE, true); }
-    @Bean public Binding graphMembershipBinding(@Qualifier("graphQueue") Queue queue, TopicExchange exchange) {
-        return BindingBuilder.bind(queue).to(exchange).with("membership.changed");
+    /** 声明组织和成员关系 Neo4j 投影队列 */
+    @Bean
+    public Queue graphQueue() {
+        return new Queue(GRAPH_QUEUE, true);
     }
-    @Bean public Binding graphOrganizationStatusBinding(@Qualifier("graphQueue") Queue queue, TopicExchange exchange) {
-        return BindingBuilder.bind(queue).to(exchange).with("organization.status.changed");
+
+    /** 将成员关系变化事件绑定到图谱投影队列 */
+    @Bean
+    public Binding graphMembershipBinding(
+            @Qualifier("graphQueue") Queue queue,
+            TopicExchange exchange
+    ) {
+        return BindingBuilder.bind(queue)
+                .to(exchange)
+                .with("membership.changed");
     }
-    @Bean public Queue graphResourceQueue() { return new Queue(GRAPH_RESOURCE_QUEUE, true); }
-    @Bean public Binding graphResourceBinding(@Qualifier("graphResourceQueue") Queue queue, TopicExchange exchange) {
-        return BindingBuilder.bind(queue).to(exchange).with("graph.resource.changed");
+
+    /** 将组织状态变化事件绑定到图谱投影队列 */
+    @Bean
+    public Binding graphOrganizationStatusBinding(
+            @Qualifier("graphQueue") Queue queue,
+            TopicExchange exchange
+    ) {
+        return BindingBuilder.bind(queue)
+                .to(exchange)
+                .with("organization.status.changed");
+    }
+
+    /** 声明业务资源 Neo4j 投影队列 */
+    @Bean
+    public Queue graphResourceQueue() {
+        return new Queue(GRAPH_RESOURCE_QUEUE, true);
+    }
+
+    /** 将业务资源变化事件绑定到独立图谱投影队列 */
+    @Bean
+    public Binding graphResourceBinding(
+            @Qualifier("graphResourceQueue") Queue queue,
+            TopicExchange exchange
+    ) {
+        return BindingBuilder.bind(queue)
+                .to(exchange)
+                .with("graph.resource.changed");
     }
 
     /**

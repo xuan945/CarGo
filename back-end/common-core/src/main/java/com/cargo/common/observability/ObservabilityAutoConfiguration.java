@@ -1,7 +1,5 @@
 package com.cargo.common.observability;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -11,7 +9,7 @@ import org.springframework.context.annotation.Bean;
  * HTTP 日志与访问审计自动配置
  *
  * Servlet 服务默认启用安全请求日志；只有服务实现 AuditOperationRecorder 时才启用
- * 访问审计切面。
+ * 访问审计切面。非 Web 任务进程不会创建 HttpServletRequest 相关 Bean。
  */
 @AutoConfiguration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -21,11 +19,8 @@ public class ObservabilityAutoConfiguration {
      * 创建统一 REST 请求日志切面
      */
     @Bean
-    public HttpRequestLoggingAspect httpRequestLoggingAspect(
-            HttpServletRequest request,
-            HttpServletResponse response
-    ) {
-        return new HttpRequestLoggingAspect(request, response);
+    public HttpRequestLoggingAspect httpRequestLoggingAspect() {
+        return new HttpRequestLoggingAspect();
     }
 
     /**
@@ -33,10 +28,7 @@ public class ObservabilityAutoConfiguration {
      */
     @Bean
     @ConditionalOnBean(AuditOperationRecorder.class)
-    public AuditOperationAspect auditOperationAspect(
-            HttpServletRequest request,
-            AuditOperationRecorder recorder
-    ) {
-        return new AuditOperationAspect(request, recorder);
+    public AuditOperationAspect auditOperationAspect(AuditOperationRecorder recorder) {
+        return new AuditOperationAspect(recorder);
     }
 }

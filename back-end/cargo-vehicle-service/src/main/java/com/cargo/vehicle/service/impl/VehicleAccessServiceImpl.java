@@ -1,14 +1,9 @@
 package com.cargo.vehicle.service.impl;
 
 import com.cargo.common.exception.BusinessException;
-import com.cargo.common.security.RbacAuthorizationContext;
-import com.cargo.vehicle.client.OrganizationScopeClient;
-import com.cargo.vehicle.client.PermissionClient;
 import com.cargo.vehicle.dto.AbacDataScope;
-import com.cargo.vehicle.dto.OrganizationAbacContext;
 import com.cargo.vehicle.service.VehicleAccessService;
 import com.cargo.vehicle.token.CurrentUser;
-import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -20,16 +15,13 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class VehicleAccessServiceImpl implements VehicleAccessService {
-    private final OrganizationScopeClient organizationScopeClient;
-    private final PermissionClient permissionClient;
+    private final VehicleAbacDataScopeResolver scopeResolver;
 
     /** 创建车辆联合授权服务。 */
     public VehicleAccessServiceImpl(
-            OrganizationScopeClient organizationScopeClient,
-            PermissionClient permissionClient
+            VehicleAbacDataScopeResolver scopeResolver
     ) {
-        this.organizationScopeClient = organizationScopeClient;
-        this.permissionClient = permissionClient;
+        this.scopeResolver = scopeResolver;
     }
 
     /** 校验集合读取权限并返回后端可信的组织数据范围。 */
@@ -46,30 +38,8 @@ public class VehicleAccessServiceImpl implements VehicleAccessService {
     @Override
     public AbacDataScope requireScope(CurrentUser user, String resourceType, Long requestedOrganizationId,
                                       String requestId, String clientIp, String userAgent) {
-        OrganizationAbacContext context = organizationScopeClient.getAbacContext(
-                user.tenantId(),
-                user.userId()
-        );
-
-        AbacDataScope scope;
-        if (RbacAuthorizationContext.isPlatformSuperAdmin()) {
-            scope = new AbacDataScope(
-                    "TENANT",
-                    safe(context.tenantOrganizationIds()),
-                    null,
-                    null,
-                    List.of()
-            );
-        } else {
-            scope = permissionClient.resolveDataScope(
-                    user,
-                    resourceType,
-                    context,
-                    requestId,
-                    clientIp,
-                    userAgent
-            );
-        }
+        AbacDataScope scope = scopeResolver.resolve(
+                user, resourceType, requestId, clientIp, userAgent);
 
         // 详情目标可位于当前组织的下级；必须按 ABAC 已解析范围校验，而非直接组织相等
         if (requestedOrganizationId != null && !scope.organizationIds().contains(requestedOrganizationId)) {
@@ -91,11 +61,6 @@ public class VehicleAccessServiceImpl implements VehicleAccessService {
             throw denied();
         }
         return scope;
-    }
-
-    /** 将可空组织集合转换为空集合。 */
-    private List<Long> safe(List<Long> values) {
-        return values == null ? List.of() : List.copyOf(values);
     }
 
     /** 构造统一的数据范围拒绝错误。 */

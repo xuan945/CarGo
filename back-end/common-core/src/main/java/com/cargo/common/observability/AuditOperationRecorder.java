@@ -10,6 +10,7 @@ public interface AuditOperationRecorder {
 
     /**
      * 记录一次已认证的接口访问结果
+     * authorizationHeader 仅供服务内建立可信操作人身份，禁止把其原文写入数据库或日志
      */
     void record(
             String authorizationHeader,

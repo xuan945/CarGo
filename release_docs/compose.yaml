@@ -140,6 +140,7 @@ services:
     environment:
       <<: *java-env
       SERVER_PORT: '8203'
+      CARGO_PERMISSION_TRUSTED_NETWORK_CIDRS: ${CARGO_PERMISSION_TRUSTED_NETWORK_CIDRS:-}
       CARGO_NEO4J_URI: bolt://neo4j:7687
       CARGO_NEO4J_USERNAME: neo4j
       CARGO_NEO4J_PASSWORD: ${NEO4J_PASSWORD:?Run scripts/init-env.sh}

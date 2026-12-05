@@ -15,7 +15,8 @@ class AbacDataScopeTest {
                 List.of(36L, 44L, 46L, 47L),
                 List.of(44L, 46L, 47L),
                 "assignee_user_id",
-                4L
+                4L,
+                List.of()
         );
 
         assertFalse(scope.requiresUserMatch(36L));
@@ -29,7 +30,8 @@ class AbacDataScopeTest {
                 List.of(36L, 47L),
                 List.of(47L),
                 null,
-                null
+                null,
+                List.of()
         );
 
         assertFalse(scope.requiresUserMatch(36L));

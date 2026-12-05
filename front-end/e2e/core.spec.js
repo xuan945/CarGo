@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test'
 
+async function signInToMock(page) {
+  await page.goto('/login')
+  await page.getByLabel('账号', { exact: true }).fill('admin')
+  await page.getByLabel('密码', { exact: true }).fill('mock-fixture-only')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+}
+
 test('public catalog loads from the contract mock', async ({ page }) => {
   await page.goto('/vehicles')
   await expect(page.getByRole('heading', { name: '找到适合你的新车' })).toBeVisible()
@@ -14,8 +21,7 @@ test('lead form requires a selected vehicle before submission', async ({ page })
 })
 
 test('admin can sign in and reach the dealer workspace', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await signInToMock(page)
   await expect(page).toHaveURL(/\/dealer\/vehicles$/)
   await expect(page.getByText('正在登录并初始化…')).toBeHidden()
   await expect(page.getByRole('heading', { name: '新车管理' })).toBeVisible()
@@ -45,16 +51,14 @@ test('admin can sign in and reach the dealer workspace', async ({ page }) => {
 })
 
 test('authenticated bidder receives an authoritative price update', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await signInToMock(page)
   await page.goto('/auctions/301')
   await page.getByRole('button', { name: '确认出价' }).click()
   await expect(page.locator('.current-price')).toContainText('114,000')
 })
 
 test('platform administrator can provision a tenant without exposing its password', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await signInToMock(page)
   await expect(page).toHaveURL(/\/dealer\/vehicles$/)
   await page.goto('/platform/tenants')
   const tenantCode = `tenant-${Date.now()}`

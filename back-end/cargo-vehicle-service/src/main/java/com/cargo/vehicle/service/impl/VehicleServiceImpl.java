@@ -191,19 +191,51 @@ public class VehicleServiceImpl implements VehicleService {
         int safePage = Math.max(page, 1);
         int safePageSize = Math.min(Math.max(pageSize, 1), 100);
         String normalizedBrand = normalizeOptionalBrand(brand);
-        List<PublicVehicleResponse> items = repository.findPublished(normalizedBrand, safePageSize, (safePage - 1) * safePageSize).stream()
-                .map(vehicle -> new PublicVehicleResponse(vehicle.getId(), vehicle.getBrand(), vehicle.getSeries(), vehicle.getModel(), vehicle.getListedPrice()))
+        int offset = (safePage - 1) * safePageSize;
+        List<PublicVehicleResponse> items = repository
+                .findPublished(normalizedBrand, safePageSize, offset)
+                .stream()
+                .map(vehicle -> new PublicVehicleResponse(
+                        vehicle.getId(),
+                        vehicle.getBrand(),
+                        vehicle.getSeries(),
+                        vehicle.getModel(),
+                        vehicle.getListedPrice()
+                ))
                 .toList();
-        return new VehiclePageResponse<>(items, repository.countPublished(normalizedBrand), safePage, safePageSize);
+        long total = repository.countPublished(normalizedBrand);
+        return new VehiclePageResponse<>(items, total, safePage, safePageSize);
     }
 
+    /** 分页读取 ABAC 已解析组织范围内的新车管理列表 */
     @Override
-    public VehiclePageResponse<Vehicle> listByOrganizations(long tenantId, List<Long> organizationIds, String brand, String status, int page, int pageSize) {
+    public VehiclePageResponse<Vehicle> listByOrganizations(
+            long tenantId,
+            List<Long> organizationIds,
+            String brand,
+            String status,
+            int page,
+            int pageSize
+    ) {
         int safePage = Math.max(page, 1);
         int safePageSize = Math.min(Math.max(pageSize, 1), 100);
         int offset = (safePage - 1) * safePageSize;
         String validatedStatus = validateStatus(status);
-        return new VehiclePageResponse<>(repository.findByOrganizations(tenantId, organizationIds, brand, validatedStatus, safePageSize, offset), repository.countByOrganizations(tenantId, organizationIds, brand, validatedStatus), safePage, safePageSize);
+        List<Vehicle> items = repository.findByOrganizations(
+                tenantId,
+                organizationIds,
+                brand,
+                validatedStatus,
+                safePageSize,
+                offset
+        );
+        long total = repository.countByOrganizations(
+                tenantId,
+                organizationIds,
+                brand,
+                validatedStatus
+        );
+        return new VehiclePageResponse<>(items, total, safePage, safePageSize);
     }
 
     /** 校验管理列表仅按当前三态筛选 */
@@ -224,7 +256,20 @@ public class VehicleServiceImpl implements VehicleService {
     }
 
     /** 创建车源不存在异常 */
-    private BusinessException notFound() { return new BusinessException("VEHICLE_NOT_FOUND", "新车车源不存在", HttpStatus.NOT_FOUND); }
+    private BusinessException notFound() {
+        return new BusinessException(
+                "VEHICLE_NOT_FOUND",
+                "新车车源不存在",
+                HttpStatus.NOT_FOUND
+        );
+    }
+
     /** 创建并发冲突异常 */
-    private BusinessException versionConflict() { return new BusinessException("VERSION_CONFLICT", "车源状态已改变，请刷新后重试", HttpStatus.CONFLICT); }
+    private BusinessException versionConflict() {
+        return new BusinessException(
+                "VERSION_CONFLICT",
+                "车源状态已改变，请刷新后重试",
+                HttpStatus.CONFLICT
+        );
+    }
 }

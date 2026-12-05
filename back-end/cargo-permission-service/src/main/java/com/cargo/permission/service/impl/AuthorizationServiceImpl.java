@@ -46,11 +46,13 @@ public class AuthorizationServiceImpl implements AuthorizationService {
      */
     @Override
     public AuthorizationCheckResponse check(AuthorizationCheckRequest request) {
+        // 平台管理员直接返回允许
         if (permissionProperties.platformSuperAdminUserIds() != null
                 && permissionProperties.platformSuperAdminUserIds().contains(request.userId())) {
             return new AuthorizationCheckResponse(true, "PLATFORM_SUPER_ADMIN");
         }
 
+        // 规则判断区
         boolean allowed;
         try {
             String tenant = String.valueOf(request.tenantId());

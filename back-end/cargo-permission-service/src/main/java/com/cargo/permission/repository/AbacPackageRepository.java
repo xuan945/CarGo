@@ -47,13 +47,80 @@ public interface AbacPackageRepository {
     @Insert("INSERT INTO abac_row_rule(tenant_id,package_id,entity_id,parent_mode,self_mode,child_mode,ownership_field) VALUES(#{tenantId},#{packageId},#{entityId},#{parentMode},#{selfMode},#{childMode},#{ownershipField})") void insertRow(RowWrite row);
     @Insert("INSERT INTO abac_column_policy(tenant_id,package_id,entity_id,trusted_network_only,time_ranges_json,pc_only,chromium_browser_only) VALUES(#{tenantId},#{packageId},#{entityId},#{trustedNetworkOnly},#{timeRangesJson},#{pcOnly},#{chromiumBrowserOnly})") void insertColumn(ColumnWrite row);
     @Insert("INSERT INTO abac_package_binding(tenant_id,package_id,subject_type,subject_id,status) VALUES(#{tenantId},#{packageId},#{subjectType},#{subjectId},'ACTIVE')") void insertBinding(BindingWrite row);
-    record PackageRow(long id,String code,String name,String description,String schemaSnapshotId,String status,long version) { }
-    record RowRule(long entityId,String parentMode,String selfMode,String childMode,String ownershipField) { }
-    record ColumnRule(long entityId,boolean trustedNetworkOnly,String timeRangesJson,boolean pcOnly,boolean chromiumBrowserOnly) { }
-    record Binding(String subjectType,long subjectId) { }
-    record BindingOwner(long packageId,String packageName) { }
-    class PackageWrite { public Long id; public long tenantId; public String code; public String name; public String description; public String schemaSnapshotId; public String status; public long version; }
-    record RowWrite(long tenantId,long packageId,long entityId,String parentMode,String selfMode,String childMode,String ownershipField) { }
-    record ColumnWrite(long tenantId,long packageId,long entityId,boolean trustedNetworkOnly,String timeRangesJson,boolean pcOnly,boolean chromiumBrowserOnly) { }
-    record BindingWrite(long tenantId,long packageId,String subjectType,long subjectId) { }
+    /** 权限包主记录查询投影 */
+    record PackageRow(
+            long id,
+            String code,
+            String name,
+            String description,
+            String schemaSnapshotId,
+            String status,
+            long version
+    ) { }
+
+    /** 权限包行级规则查询投影 */
+    record RowRule(
+            long entityId,
+            String parentMode,
+            String selfMode,
+            String childMode,
+            String ownershipField
+    ) { }
+
+    /** 权限包列级环境条件查询投影 */
+    record ColumnRule(
+            long entityId,
+            boolean trustedNetworkOnly,
+            String timeRangesJson,
+            boolean pcOnly,
+            boolean chromiumBrowserOnly
+    ) { }
+
+    /** 权限包绑定主体查询投影 */
+    record Binding(String subjectType, long subjectId) { }
+
+    /** 已绑定其他权限包的主体归属查询投影 */
+    record BindingOwner(long packageId, String packageName) { }
+
+    /** 权限包主记录写入参数，id 由 MyBatis 在新增时回填 */
+    class PackageWrite {
+        public Long id;
+        public long tenantId;
+        public String code;
+        public String name;
+        public String description;
+        public String schemaSnapshotId;
+        public String status;
+        public long version;
+    }
+
+    /** 行级规则写入参数 */
+    record RowWrite(
+            long tenantId,
+            long packageId,
+            long entityId,
+            String parentMode,
+            String selfMode,
+            String childMode,
+            String ownershipField
+    ) { }
+
+    /** 列级环境条件写入参数 */
+    record ColumnWrite(
+            long tenantId,
+            long packageId,
+            long entityId,
+            boolean trustedNetworkOnly,
+            String timeRangesJson,
+            boolean pcOnly,
+            boolean chromiumBrowserOnly
+    ) { }
+
+    /** 权限包主体绑定写入参数 */
+    record BindingWrite(
+            long tenantId,
+            long packageId,
+            String subjectType,
+            long subjectId
+    ) { }
 }

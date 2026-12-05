@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { notifyError } from '@/api/http'
 const route = useRoute(); const router = useRouter(); const auth = useAuthStore()
-const loading = ref(false); const form = reactive({ account: 'admin', password: 'admin123' })
+const loading = ref(false); const form = reactive({ account: '', password: '' })
 const rules = { password: [{ required: true, message: '请输入密码' }, { min: 8, message: '密码至少 8 位' }], account: [{ required: true, message: '请输入账号' }], username: [{ required: true, message: '请输入用户名' }] }
 async function submit() {
   loading.value = true

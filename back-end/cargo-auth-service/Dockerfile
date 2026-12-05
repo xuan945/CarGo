@@ -16,5 +16,5 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /workspace/cargo-auth-service/target/cargo-auth-service-*.jar app.jar
 USER cargo
-EXPOSE 8101
+EXPOSE 8201
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-Djava.security.egd=file:/dev/./urandom", "-jar", "/app/app.jar"]

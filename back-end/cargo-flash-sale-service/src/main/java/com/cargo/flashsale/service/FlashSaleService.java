@@ -2,6 +2,7 @@ package com.cargo.flashsale.service;
 
 import com.cargo.common.exception.BusinessException;
 import com.cargo.common.security.RbacAuthorizationContext;
+import com.cargo.common.security.AbacDataScopeCache;
 import com.cargo.flashsale.client.OrganizationScopeClient;
 import com.cargo.flashsale.client.PermissionClient;
 import com.cargo.flashsale.dto.AbacFieldMask;
@@ -53,6 +54,8 @@ public class FlashSaleService implements FlashSaleApplicationService {
     private final FlashSaleProperties properties;
     private final PermissionClient permissionClient;
     private final OrganizationScopeClient organizationScopeClient;
+    private final AbacDataScopeCache scopeCache;
+    private final FlashSaleAbacDataScopeResolver scopeResolver;
     private final DefaultRedisScript<List> reserveScript;
     private final DefaultRedisScript<Long> rollbackScript;
     private final Map<Long, Object> loadLocks = new ConcurrentHashMap<>();
@@ -67,7 +70,9 @@ public class FlashSaleService implements FlashSaleApplicationService {
             CampaignLocalCache localCache,
             FlashSaleProperties properties,
             PermissionClient permissionClient,
-            OrganizationScopeClient organizationScopeClient
+            OrganizationScopeClient organizationScopeClient,
+            AbacDataScopeCache scopeCache,
+            FlashSaleAbacDataScopeResolver scopeResolver
     ) {
         this.repository = repository;
         this.redisTemplate = redisTemplate;
@@ -76,6 +81,8 @@ public class FlashSaleService implements FlashSaleApplicationService {
         this.properties = properties;
         this.permissionClient = permissionClient;
         this.organizationScopeClient = organizationScopeClient;
+        this.scopeCache = scopeCache;
+        this.scopeResolver = scopeResolver;
 
         this.reserveScript = new DefaultRedisScript<>();
         this.reserveScript.setLocation(new ClassPathResource("lua/reserve_flash_sale.lua"));
@@ -422,15 +429,7 @@ public class FlashSaleService implements FlashSaleApplicationService {
             CurrentUser user,
             long targetOrganizationId
     ) {
-        OrganizationAbacContext context = organizationScopeClient.getAbacContext(
-                user.tenantId(),
-                user.userId()
-        );
-        // 平台超级管理员不受任何租户 ABAC 行级范围限制
-        if (RbacAuthorizationContext.isPlatformSuperAdmin()) {
-            return new AbacDataScope("ALL", context.tenantOrganizationIds(), null, null);
-        }
-        AbacDataScope scope = permissionClient.resolveInheritedVehicleScope(user, context);
+        AbacDataScope scope = scopeResolver.resolve(user);
         if (!scope.organizationIds().contains(targetOrganizationId)) {
             throw new BusinessException(
                     "POLICY_DENIED",
@@ -488,11 +487,17 @@ public class FlashSaleService implements FlashSaleApplicationService {
 
     /** 从权限中心获取当前用户在指定秒杀实体上的列级脱敏指令。 */
     private List<AbacFieldMask> resolveFieldMasks(CurrentUser user, String resourceType) {
-        OrganizationAbacContext context = organizationScopeClient.getAbacContext(
-                user.tenantId(),
-                user.userId()
+        String cacheKey = "flash-sale:" + user.tenantId() + ":" + user.userId()
+                + ":" + resourceType + ":masks";
+        return scopeCache.getOrResolve(
+                cacheKey,
+                () -> permissionClient.resolveFieldMasks(
+                        user,
+                        organizationScopeClient.getAbacContext(
+                                user.tenantId(), user.userId()),
+                        resourceType
+                )
         );
-        return permissionClient.resolveFieldMasks(user, context, resourceType);
     }
 
     /**

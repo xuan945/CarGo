@@ -2,6 +2,8 @@ package com.cargo.vehicle.security;
 
 import com.cargo.common.security.RbacAuthorizationGateway;
 import com.cargo.common.security.RbacAuthorizationDecision;
+import com.cargo.common.security.JwtAuthenticationContext;
+import com.cargo.common.security.JwtAuthenticationGateway;
 import com.cargo.vehicle.client.PermissionClient;
 import com.cargo.vehicle.token.AccessTokenVerifier;
 import com.cargo.vehicle.token.CurrentUser;
@@ -14,7 +16,7 @@ import org.springframework.stereotype.Component;
  * 资源动作编码。车辆组织范围继续由 VehicleAccessService 的 ABAC 流程处理。
  */
 @Component
-public class VehicleRbacAuthorizationGateway implements RbacAuthorizationGateway {
+public class VehicleRbacAuthorizationGateway implements RbacAuthorizationGateway, JwtAuthenticationGateway {
     private final AccessTokenVerifier tokenVerifier;
     private final PermissionClient permissionClient;
 
@@ -30,15 +32,22 @@ public class VehicleRbacAuthorizationGateway implements RbacAuthorizationGateway
     }
 
     /**
-     * 校验后台令牌及其对应的车辆资源动作
+     * 在 Web Filter 中校验后台 JWT
+     */
+    @Override
+    public Object authenticate(String authorizationHeader) {
+        return tokenVerifier.verify(authorizationHeader);
+    }
+
+    /**
+     * 使用 Filter 建立的身份校验车辆资源动作
      */
     @Override
     public RbacAuthorizationDecision require(
-            String authorizationHeader,
             String action,
             boolean externalCustomerAllowed
     ) {
-        CurrentUser user = tokenVerifier.verify(authorizationHeader);
+        CurrentUser user = JwtAuthenticationContext.requirePrincipal(CurrentUser.class);
         PermissionClient.Decision decision = permissionClient.require(
                 user,
                 action,

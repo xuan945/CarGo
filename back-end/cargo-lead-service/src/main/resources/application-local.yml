@@ -1,7 +1,7 @@
 # 本地联调时启用：SPRING_PROFILES_ACTIVE=local
-# 主配置仍以远程 UAT 地址为默认值，环境变量可继续覆盖
+# 本机默认走 loopback，所有服务地址均可由环境变量覆盖
 cargo:
   lead:
-    vehicle-base-url: http://127.0.0.1:8104
-    organization-base-url: http://127.0.0.1:8102
-    permission-base-url: http://127.0.0.1:8103
+    vehicle-base-url: ${CARGO_VEHICLE_INTERNAL_BASE_URL:http://127.0.0.1:8204}
+    organization-base-url: ${CARGO_ORGANIZATION_INTERNAL_BASE_URL:http://127.0.0.1:8202}
+    permission-base-url: ${CARGO_PERMISSION_BASE_URL:http://127.0.0.1:8203}

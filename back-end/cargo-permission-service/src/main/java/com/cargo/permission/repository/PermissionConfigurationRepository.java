@@ -344,10 +344,31 @@ public interface PermissionConfigurationRepository {
     record FieldRow(long id, long entityId, String fieldName, String dataType, String columnComment,
                     boolean primaryKey, boolean indexed, String defaultMaskStrategy,
                     boolean tenantVisible) { }
-    class EntityWrite { public Long id; public String resourceType; public String ownerService; public String schemaName; public String tableName; public String primaryKeyField; public String tenantField; public String organizationField; public String userFieldsJson; public boolean rowRuleVisible; public boolean columnRuleVisible; public String status; }
+    /** ABAC 实体模型写入参数，id 由 MyBatis 在新增时回填 */
+    class EntityWrite {
+        public Long id;
+        public String resourceType;
+        public String ownerService;
+        public String schemaName;
+        public String tableName;
+        public String primaryKeyField;
+        public String tenantField;
+        public String organizationField;
+        public String userFieldsJson;
+        public boolean rowRuleVisible;
+        public boolean columnRuleVisible;
+        public String status;
+    }
     record FieldWrite(long entityId, String fieldName, String dataType, String columnComment, boolean primaryKey,
                       boolean indexed, String defaultMaskStrategy, boolean tenantVisible) { }
-    class BindingWrite { public Long id; public long tenantId; public long userId; public long organizationId; public long roleId; }
+    /** 用户、组织与角色绑定写入参数，id 由 MyBatis 在新增时回填 */
+    class BindingWrite {
+        public Long id;
+        public long tenantId;
+        public long userId;
+        public long organizationId;
+        public long roleId;
+    }
     record ResolvedRow(long id, String tenantField, String organizationField, String parentMode, String selfMode,
                        String childMode, String ownershipField,String parentTable,String parentField,
                        String childTable,String childField) { }

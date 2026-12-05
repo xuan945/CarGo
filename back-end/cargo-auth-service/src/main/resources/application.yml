@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:8101}
+  port: ${SERVER_PORT:8201}
 
 spring:
   application:
@@ -7,7 +7,7 @@ spring:
   jackson:
     time-zone: Asia/Shanghai
   datasource:
-    url: ${CARGO_DB_URL:jdbc:mysql://172.26.99.163:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    url: ${CARGO_DB_URL:jdbc:mysql://${CARGO_DB_HOST:127.0.0.1}:${CARGO_DB_PORT:13306}/${CARGO_DB_NAME:cargo}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
     username: ${CARGO_DB_USERNAME:cargo}
     password: ${CARGO_DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -15,13 +15,13 @@ spring:
       connection-init-sql: "SET time_zone = '+08:00'"
   data:
     redis:
-      host: ${CARGO_REDIS_HOST:172.26.99.163}
-      port: ${CARGO_REDIS_PORT:6379}
+      host: ${CARGO_REDIS_HOST:127.0.0.1}
+      port: ${CARGO_REDIS_PORT:16379}
       username: ${CARGO_REDIS_USERNAME:default}
       password: ${CARGO_REDIS_PASSWORD}
   rabbitmq:
-    host: ${RABBITMQ_HOST:172.26.99.163}
-    port: ${RABBITMQ_PORT:5672}
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:15673}
     username: ${RABBITMQ_DEFAULT_USER:cargo}
     password: ${RABBITMQ_DEFAULT_PASS}
   sql:
@@ -35,7 +35,7 @@ cargo:
       # 仅后端服务使用，组织服务必须配置相同值才能验证待加入账号。
       token: ${CARGO_AUTH_INTERNAL_TOKEN}
     permission:
-      base-url: ${CARGO_PERMISSION_BASE_URL:http://127.0.0.1:8103}
+      base-url: ${CARGO_PERMISSION_BASE_URL:http://127.0.0.1:8203}
       internal-token: ${CARGO_PERMISSION_INTERNAL_TOKEN}
     jwt:
       issuer: cargo-auth-service

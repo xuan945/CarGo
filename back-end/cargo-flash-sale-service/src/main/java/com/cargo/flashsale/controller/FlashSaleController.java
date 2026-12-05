@@ -2,8 +2,9 @@ package com.cargo.flashsale.controller;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.exception.BusinessException;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
+import com.cargo.common.security.JwtAuthenticationContext;
 import com.cargo.flashsale.dto.CreateFlashSaleCampaignRequest;
 import com.cargo.flashsale.dto.FlashSaleCampaignResponse;
 import com.cargo.flashsale.dto.FlashSaleOrderPageResponse;
@@ -39,17 +40,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/flash-sales")
 public class FlashSaleController {
     private final FlashSaleApplicationService service;
-    private final CustomerTokenVerifier customerTokenVerifier;
 
     /** 创建秒杀 HTTP 控制器。 */
-    public FlashSaleController(FlashSaleApplicationService service, CustomerTokenVerifier customerTokenVerifier) {
+    public FlashSaleController(FlashSaleApplicationService service) {
         this.service = service;
-        this.customerTokenVerifier = customerTokenVerifier;
     }
 
     /** 创建一个需要权限的秒杀活动草稿。 */
     @PostMapping
-    @RequirePermission("flash_sale:create")
+    @RbacRequirePermission("flash_sale:create")
     public ApiResponse<FlashSaleCampaignResponse> create(
             @RequestHeader("Authorization") String authorization,
             @Valid @RequestBody CreateFlashSaleCampaignRequest request,
@@ -61,7 +60,7 @@ public class FlashSaleController {
 
     /** 修改秒杀草稿。 */
     @PatchMapping("/{campaignId}")
-    @RequirePermission("flash_sale:update")
+    @RbacRequirePermission("flash_sale:update")
     public ApiResponse<FlashSaleCampaignResponse> update(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -74,7 +73,7 @@ public class FlashSaleController {
 
     /** 直接发布秒杀活动，不经过审核流程。 */
     @PostMapping("/{campaignId}/publish")
-    @RequirePermission("flash_sale:publish")
+    @RbacRequirePermission("flash_sale:publish")
     public ApiResponse<FlashSaleCampaignResponse> publish(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -87,7 +86,7 @@ public class FlashSaleController {
 
     /** 下架未产生订单的活动。 */
     @PostMapping("/{campaignId}/unpublish")
-    @RequirePermission("flash_sale:unpublish")
+    @RbacRequirePermission("flash_sale:unpublish")
     public ApiResponse<FlashSaleCampaignResponse> unpublish(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -100,7 +99,7 @@ public class FlashSaleController {
 
     /** 删除未发布且没有订单的草稿。 */
     @DeleteMapping("/{campaignId}")
-    @RequirePermission("flash_sale:delete")
+    @RbacRequirePermission("flash_sale:delete")
     public ApiResponse<Void> delete(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -128,7 +127,7 @@ public class FlashSaleController {
 
     /** 后台按组织权限读取活动管理列表。 */
     @GetMapping("/management")
-    @RequirePermission("flash_sale:read")
+    @RbacRequirePermission("flash_sale:read")
     public ApiResponse<List<FlashSaleCampaignResponse>> listManaged(
             @RequestHeader("Authorization") String authorization,
             @RequestParam long organizationId,
@@ -139,7 +138,7 @@ public class FlashSaleController {
 
     /** 后台读取单个秒杀活动详情。 */
     @GetMapping("/management/{campaignId}")
-    @RequirePermission("flash_sale:read")
+    @RbacRequirePermission("flash_sale:read")
     public ApiResponse<FlashSaleCampaignResponse> detailManaged(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -150,7 +149,7 @@ public class FlashSaleController {
 
     /** 后台按权限读取秒杀订单流水。 */
     @GetMapping("/{campaignId}/orders")
-    @RequirePermission("flash_sale_order:read")
+    @RbacRequirePermission("flash_sale_order:read")
     public ApiResponse<FlashSaleOrderPageResponse> listOrders(
             @RequestHeader("Authorization") String authorization,
             @PathVariable long campaignId,
@@ -172,7 +171,10 @@ public class FlashSaleController {
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128) {
             throw new BusinessException("INVALID_IDEMPOTENCY_KEY", "幂等键不能为空且不能超过 128 个字符", HttpStatus.BAD_REQUEST);
         }
-        return ApiResponse.success(service.reserve(campaignId, customerTokenVerifier.verify(authorization), idempotencyKey), resolve(requestId));
+        long customerId = JwtAuthenticationContext.requirePrincipal(
+                CustomerTokenVerifier.CurrentCustomer.class
+        ).userId();
+        return ApiResponse.success(service.reserve(campaignId, customerId, idempotencyKey), resolve(requestId));
     }
 
     /** 生成或复用请求追踪 ID。 */

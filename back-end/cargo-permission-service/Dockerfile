@@ -16,5 +16,5 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /workspace/cargo-permission-service/target/cargo-permission-service-*.jar app.jar
 USER cargo
-EXPOSE 8103
+EXPOSE 8203
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-Djava.security.egd=file:/dev/./urandom", "-jar", "/app/app.jar"]

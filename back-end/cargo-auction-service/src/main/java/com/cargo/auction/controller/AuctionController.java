@@ -11,12 +11,12 @@ import com.cargo.auction.dto.PlaceBidRequest;
 import com.cargo.auction.dto.UpdateAuctionRequest;
 import com.cargo.auction.dto.VersionRequest;
 import com.cargo.auction.service.AuctionService;
-import com.cargo.auction.token.AccessTokenVerifier;
 import com.cargo.auction.token.AccessTokenVerifier.CurrentUser;
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.exception.BusinessException;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
+import com.cargo.common.security.JwtAuthenticationContext;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
@@ -42,23 +42,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/auctions")
 public class AuctionController {
     private final AuctionService service;
-    private final AccessTokenVerifier tokenVerifier;
     private final AuctionProperties properties;
 
     /** 创建拍卖 HTTP 控制器。 */
     public AuctionController(
             AuctionService service,
-            AccessTokenVerifier tokenVerifier,
             AuctionProperties properties
     ) {
         this.service = service;
-        this.tokenVerifier = tokenVerifier;
         this.properties = properties;
     }
 
     /** 根据已发布二手车车源创建拍卖草稿。 */
     @PostMapping
-    @RequirePermission("auction:create")
+    @RbacRequirePermission("auction:create")
     public ApiResponse<AuctionResponse> create(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -71,7 +68,7 @@ public class AuctionController {
 
     /** 编辑拍卖草稿的规则。 */
     @PatchMapping("/{auctionId}")
-    @RequirePermission("auction:update")
+    @RbacRequirePermission("auction:update")
     public ApiResponse<AuctionResponse> update(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -88,7 +85,7 @@ public class AuctionController {
 
     /** 直接发布拍卖草稿，不经过提交和审核。 */
     @PostMapping("/{auctionId}/publish")
-    @RequirePermission("auction:publish")
+    @RbacRequirePermission("auction:publish")
     public ApiResponse<AuctionResponse> publish(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -105,7 +102,7 @@ public class AuctionController {
 
     /** 将已发布但未成交的拍卖下架回草稿。 */
     @PostMapping("/{auctionId}/unpublish")
-    @RequirePermission("auction:unpublish")
+    @RbacRequirePermission("auction:unpublish")
     public ApiResponse<AuctionResponse> unpublish(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -119,7 +116,7 @@ public class AuctionController {
 
     /** 删除未发布的拍卖草稿。 */
     @DeleteMapping("/{auctionId}")
-    @RequirePermission("auction:delete")
+    @RbacRequirePermission("auction:delete")
     public ApiResponse<Void> delete(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -133,7 +130,7 @@ public class AuctionController {
 
     /** 查询公开拍卖快照，登录卖方可按权限查看管理字段。 */
     @GetMapping("/{auctionId}")
-    @RequirePermission(
+    @RbacRequirePermission(
             value = "auction:read",
             optional = true,
             externalCustomerAllowed = true
@@ -153,7 +150,7 @@ public class AuctionController {
 
     /** 分页查询组织拍卖管理列表。 */
     @GetMapping
-    @RequirePermission(value = "auction:read", requestParameter = "organizationId")
+    @RbacRequirePermission(value = "auction:read", requestParameter = "organizationId")
     public ApiResponse<AuctionPageResponse> list(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -172,7 +169,7 @@ public class AuctionController {
 
     /** 使用用户和拍卖绑定的幂等键提交出价。 */
     @PostMapping("/{auctionId}/bids")
-    @RequirePermission(value = "auction_bid:bid", externalCustomerAllowed = true)
+    @RbacRequirePermission(value = "auction_bid:bid", externalCustomerAllowed = true)
     public ApiResponse<BidResponse> bid(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -191,7 +188,7 @@ public class AuctionController {
 
     /** 按后台权限读取拍卖出价流水。 */
     @GetMapping("/{auctionId}/bids")
-    @RequirePermission("auction_bid:read")
+    @RbacRequirePermission("auction_bid:read")
     public ApiResponse<AuctionBidPageResponse> listBids(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -217,7 +214,7 @@ public class AuctionController {
 
     /** 卖方确认或拒绝线下成交结果。 */
     @PostMapping("/{auctionId}/confirm-result")
-    @RequirePermission("auction:confirm")
+    @RbacRequirePermission("auction:confirm")
     public ApiResponse<AuctionResponse> confirm(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -273,7 +270,9 @@ public class AuctionController {
      */
     private CurrentUser currentUserOrOptional(String authorization) {
         CurrentUser user = RbacAuthorizationContext.principalOrNull(CurrentUser.class);
-        return user == null ? tokenVerifier.verifyOptional(authorization) : user;
+        return user == null
+                ? JwtAuthenticationContext.principalOrNull(CurrentUser.class)
+                : user;
     }
 
 }

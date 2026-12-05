@@ -1,0 +1,26 @@
+FROM maven:3.9-eclipse-temurin-17
+
+# The Windows deployment host already has this base image. Debian Bookworm in
+# the image provides Python 3.11, so the agent can be built without pulling an
+# additional Python base image while Docker Desktop credentials are unavailable.
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PATH=/opt/cargo-venv/bin:$PATH
+
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y python3 python3-pip python3-venv \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/cargo-venv \
+    && useradd --system --uid 10001 --create-home cargo
+
+WORKDIR /app
+COPY pyproject.toml ./
+COPY app ./app
+RUN pip install . \
+    && mkdir -p /app/data \
+    && chown -R cargo:cargo /app
+
+USER cargo
+EXPOSE 8210
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8210"]

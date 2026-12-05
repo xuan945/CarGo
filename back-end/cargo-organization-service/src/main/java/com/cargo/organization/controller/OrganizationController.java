@@ -1,7 +1,7 @@
 package com.cargo.organization.controller;
 
 import com.cargo.common.api.ApiResponse;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.organization.dto.AddMembershipRequest;
 import com.cargo.organization.dto.BatchAddMembershipRequest;
@@ -62,7 +62,7 @@ public class OrganizationController {
      * 该平台级入口只接受已认证的平台超级管理员 JWT，密码不回显。
      */
     @PostMapping("/platform/tenants")
-    @RequirePermission("platform:tenant:create")
+    @RbacRequirePermission("platform:tenant:create")
     public ApiResponse<TenantProvisionResponse> createTenant(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -75,7 +75,7 @@ public class OrganizationController {
 
     /** 查询平台租户与用户页面可选择的租户 */
     @GetMapping("/platform/tenants")
-    @RequirePermission("platform:tenant:create")
+    @RbacRequirePermission("platform:tenant:create")
     public ApiResponse<List<TenantSummaryResponse>> getTenants(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
@@ -89,7 +89,7 @@ public class OrganizationController {
 
     /** 平台超级管理员创建普通用户并加入指定租户根组织 */
     @PostMapping("/platform/users")
-    @RequirePermission("platform:tenant:create")
+    @RbacRequirePermission("platform:tenant:create")
     public ApiResponse<CreatedTenantUserResponse> createTenantUser(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -104,7 +104,7 @@ public class OrganizationController {
 
     /** 为租户开通页搜索首个管理员，支持 ID、登录账号及姓名。 */
     @GetMapping("/platform/users")
-    @RequirePermission("platform:tenant:create")
+    @RbacRequirePermission("platform:tenant:create")
     public ApiResponse<List<TenantUserSummaryResponse>> searchPlatformUsers(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -122,7 +122,7 @@ public class OrganizationController {
      * 租户范围从 Authorization 请求头中的 access token 获取。
      */
     @GetMapping("/organizations/tree")
-    @RequirePermission("organization:read")
+    @RbacRequirePermission("organization:read")
     public ApiResponse<List<OrganizationTreeNode>> getTree(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
@@ -134,7 +134,7 @@ public class OrganizationController {
 
     /** 返回当前用户的可切换组织上下文，不能用全量组织树替代。 */
     @GetMapping("/organizations/my-contexts")
-    @RequirePermission("organization:read")
+    @RbacRequirePermission("organization:read")
     public ApiResponse<List<OrganizationContextResponse>> getMyContexts(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId
@@ -145,7 +145,7 @@ public class OrganizationController {
 
     /** 权限配置器的租户成员检索；空关键词返回当前租户全部账号。 */
     @GetMapping("/organizations/users")
-    @RequirePermission("organization:read")
+    @RbacRequirePermission("organization:read")
     public ApiResponse<List<TenantUserSummaryResponse>> getTenantUsers(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -157,7 +157,7 @@ public class OrganizationController {
 
     /** 线索管理的负责人候选人，仅返回当前组织及子组织的启用成员。 */
     @GetMapping("/organizations/{organizationId}/lead-assignee-candidates")
-    @RequirePermission("sales_lead:assign")
+    @RbacRequirePermission("sales_lead:assign")
     public ApiResponse<List<LeadAssigneeCandidateResponse>> getLeadAssigneeCandidates(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -172,7 +172,7 @@ public class OrganizationController {
 
     /** 角色绑定成员选择器：按产品规则检索全量启用用户。 */
     @GetMapping("/organizations/users/search")
-    @RequirePermission("organization:read")
+    @RbacRequirePermission("organization:read")
     public ApiResponse<List<TenantUserSummaryResponse>> searchAllUsers(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -184,7 +184,7 @@ public class OrganizationController {
 
     /** 将全量用户选择器中的账号加入当前租户；允许先处于未分配组织状态。 */
     @PostMapping("/organizations/users/{userId}/tenant-membership")
-    @RequirePermission("organization:update")
+    @RbacRequirePermission("organization:update")
     public ApiResponse<Void> addUserToCurrentTenant(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -200,7 +200,7 @@ public class OrganizationController {
      * 父组织和组织类型由业务服务进行校验。
      */
     @PostMapping("/organizations")
-    @RequirePermission("organization:create")
+    @RbacRequirePermission("organization:create")
     public ApiResponse<Organization> createOrganization(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -216,7 +216,7 @@ public class OrganizationController {
      * 使用版本号避免并发覆盖他人的修改。
      */
     @PatchMapping("/organizations/{organizationId}")
-    @RequirePermission("organization:update")
+    @RbacRequirePermission("organization:update")
     public ApiResponse<Organization> updateOrganization(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -237,7 +237,7 @@ public class OrganizationController {
      * 业务服务会检测循环引用并重算整棵子树路径。
      */
     @PatchMapping("/organizations/{organizationId}/parent")
-    @RequirePermission("organization:move")
+    @RbacRequirePermission("organization:move")
     public ApiResponse<Organization> moveOrganization(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -254,7 +254,7 @@ public class OrganizationController {
      * 可按成员状态筛选，状态为空时返回全部未删除成员。
      */
     @GetMapping("/organizations/{organizationId}/memberships")
-    @RequirePermission("organization:read")
+    @RbacRequirePermission("organization:read")
     public ApiResponse<OrganizationMembershipPageResponse> getMemberships(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -279,7 +279,7 @@ public class OrganizationController {
      * 组织租户归属与角色有效性由业务服务校验。
      */
     @PostMapping("/organizations/{organizationId}/memberships")
-    @RequirePermission("organization:update")
+    @RbacRequirePermission("organization:update")
     public ApiResponse<OrganizationMembershipResponse> addMembership(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -296,7 +296,7 @@ public class OrganizationController {
      * 服务端固定写入顺序，避免前端并发请求引发成员唯一索引死锁。
      */
     @PostMapping("/organizations/{organizationId}/memberships/batch")
-    @RequirePermission("organization:update")
+    @RbacRequirePermission("organization:update")
     public ApiResponse<List<OrganizationMembershipResponse>> addMemberships(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -315,7 +315,7 @@ public class OrganizationController {
      * 成员状态由业务服务使用版本号更新。
      */
     @PatchMapping("/memberships/{membershipId}/status")
-    @RequirePermission("organization:update")
+    @RbacRequirePermission("organization:update")
     public ApiResponse<OrganizationMembershipResponse> updateMembershipStatus(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -332,7 +332,7 @@ public class OrganizationController {
      * 不删除认证服务中的用户账号。
      */
     @DeleteMapping("/memberships/{membershipId}")
-    @RequirePermission("organization:update")
+    @RbacRequirePermission("organization:update")
     public ApiResponse<Void> removeMembership(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -348,7 +348,7 @@ public class OrganizationController {
      * 版本号用于拒绝过期的删除请求。
      */
     @DeleteMapping("/organizations/{organizationId}")
-    @RequirePermission("organization:delete")
+    @RbacRequirePermission("organization:delete")
     public ApiResponse<Void> deleteOrganization(
             @RequestHeader("Authorization") String authorizationHeader,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,

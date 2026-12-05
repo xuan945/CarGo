@@ -72,10 +72,6 @@ public class AccessTokenVerifier {
         }
     }
 
-    public CurrentUser verifyOptional(String header) {
-        return header == null || header.isBlank() ? null : verify(header);
-    }
-
     private String sign(String value) throws Exception {
         if (properties.secret() == null || properties.secret().length() < 32) {
             throw new IllegalStateException("CARGO_AUTH_JWT_SECRET 必须至少 32 个字符");

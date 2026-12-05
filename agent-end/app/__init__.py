@@ -1,0 +1,1 @@
+"""CarGo AI service package."""

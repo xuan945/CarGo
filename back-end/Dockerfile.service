@@ -1,0 +1,22 @@
+FROM maven:3.9-eclipse-temurin-17 AS build
+
+ARG SERVICE
+WORKDIR /workspace
+
+# Copy the whole reactor because every business service depends on common-core and
+# Maven validates all module declarations in the parent POM before selecting -pl.
+COPY . .
+RUN mvn -q -pl "${SERVICE}" -am package -DskipTests \
+    && cp "${SERVICE}"/target/"${SERVICE}"-*.jar /workspace/app.jar
+
+FROM eclipse-temurin:17-jre-jammy
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y wget \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home cargo
+
+WORKDIR /app
+COPY --from=build /workspace/app.jar /app/app.jar
+USER cargo
+
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-Djava.security.egd=file:/dev/./urandom", "-jar", "/app/app.jar"]

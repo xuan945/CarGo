@@ -2,7 +2,7 @@ package com.cargo.permission.controller;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.observability.AuditOperation;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.common.security.RbacAuthorizationContext;
 import com.cargo.permission.dto.PermissionPair;
 import com.cargo.permission.dto.AuthorizationCheckRequest;
@@ -104,7 +104,7 @@ public class PermissionPolicyController {
 
     /** 获取租户可选平台资源、动作和 ABAC 元数据 */
     @GetMapping("/catalog")
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     @AuditOperation(action = "PERMISSION_CATALOG_VIEWED", resourceType = "permission")
     public ApiResponse<?> getCatalog(@RequestHeader("Authorization") String authorization,
                                      @RequestHeader(value="X-Request-Id",required=false) String requestId) {
@@ -113,7 +113,7 @@ public class PermissionPolicyController {
 
     /** 获取一个角色当前的资源动作权限 */
     @GetMapping("/roles/{roleId}")
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     @AuditOperation(
             action = "ROLE_PERMISSION_VIEWED",
             resourceType = "role_permission",
@@ -128,7 +128,7 @@ public class PermissionPolicyController {
 
     /** 覆盖保存一个角色的资源动作权限 */
     @PutMapping("/roles/{roleId}")
-    @RequirePermission("permission:admin")
+    @RbacRequirePermission("permission:admin")
     @AuditOperation(
             action = "ROLE_PERMISSION_REPLACED",
             resourceType = "role_permission",
@@ -137,11 +137,15 @@ public class PermissionPolicyController {
     public ApiResponse<Void> saveRolePermissions(@RequestHeader("Authorization") String authorization,
                                                  @RequestHeader(value="X-Request-Id",required=false) String requestId,
                                                  @PathVariable long roleId,@RequestBody List<PermissionPair> request) {
-        CurrentUser user=RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
-        service.replaceRolePermissions(user.tenantId(),roleId,request);
-        return ApiResponse.success(null,resolve(requestId));
+        CurrentUser user = RbacAuthorizationContext.requirePrincipal(CurrentUser.class);
+        service.replaceRolePermissions(user.tenantId(), roleId, request);
+        return ApiResponse.success(null, resolve(requestId));
     }
 
     /** 解析请求追踪 ID */
-    private String resolve(String requestId) { return requestId==null||requestId.isBlank()?UUID.randomUUID().toString():requestId; }
+    private String resolve(String requestId) {
+        return requestId == null || requestId.isBlank()
+                ? UUID.randomUUID().toString()
+                : requestId;
+    }
 }

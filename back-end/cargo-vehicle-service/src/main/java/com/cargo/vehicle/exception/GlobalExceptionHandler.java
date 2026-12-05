@@ -22,13 +22,26 @@ public class GlobalExceptionHandler {
     /** 返回预期业务错误 */
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<ApiResponse<Void>> business(BusinessException exception, HttpServletRequest request) {
-        return ResponseEntity.status(exception.getStatus()).body(ApiResponse.fail(exception.getCode(), exception.getMessage(), requestId(request)));
+        return ResponseEntity.status(exception.getStatus()).body(
+                ApiResponse.fail(
+                        exception.getCode(),
+                        exception.getMessage(),
+                        requestId(request)
+                )
+        );
     }
     /** 返回基础参数校验错误 */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiResponse<Void>> validation(MethodArgumentNotValidException exception, HttpServletRequest request) {
-        String message = exception.getBindingResult().getFieldErrors().stream().findFirst().map(error -> error.getDefaultMessage()).orElse("请求参数不合法");
-        return ResponseEntity.badRequest().body(ApiResponse.fail("VALIDATION_ERROR", message, requestId(request)));
+        String message = exception.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .findFirst()
+                .map(error -> error.getDefaultMessage())
+                .orElse("请求参数不合法");
+        return ResponseEntity.badRequest().body(
+                ApiResponse.fail("VALIDATION_ERROR", message, requestId(request))
+        );
     }
     /** 缺失认证头返回 401，其他必填请求头缺失返回 400 */
     @ExceptionHandler(MissingRequestHeaderException.class)
@@ -37,13 +50,22 @@ public class GlobalExceptionHandler {
         String code = authorizationHeader ? "UNAUTHENTICATED" : "MISSING_REQUEST_HEADER";
         String message = authorizationHeader ? "未登录或令牌无效" : "缺少请求头：" + exception.getHeaderName();
         HttpStatus status = authorizationHeader ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST;
-        return ResponseEntity.status(status).body(ApiResponse.fail(code, message, requestId(request)));
+        return ResponseEntity.status(status).body(
+                ApiResponse.fail(code, message, requestId(request))
+        );
     }
     /** 返回未预期系统错误 */
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiResponse<Void>> unexpected(Exception exception, HttpServletRequest request) {
-        return ResponseEntity.internalServerError().body(ApiResponse.fail("INTERNAL_ERROR", "服务暂时不可用", requestId(request)));
+        return ResponseEntity.internalServerError().body(
+                ApiResponse.fail("INTERNAL_ERROR", "服务暂时不可用", requestId(request))
+        );
     }
     /** 读取或生成请求 ID */
-    private String requestId(HttpServletRequest request) { String value = request.getHeader("X-Request-Id"); return value == null || value.isBlank() ? UUID.randomUUID().toString() : value; }
+    private String requestId(HttpServletRequest request) {
+        String value = request.getHeader("X-Request-Id");
+        return value == null || value.isBlank()
+                ? UUID.randomUUID().toString()
+                : value;
+    }
 }

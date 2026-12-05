@@ -8,10 +8,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.aspectj.lang.ProceedingJoinPoint;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * RBAC 授权切面单元测试
@@ -20,20 +23,24 @@ import org.springframework.mock.web.MockHttpServletRequest;
  */
 class RbacAuthorizationAspectTest {
 
+    /** 测试结束后清理线程绑定请求，避免污染同线程后续用例 */
+    @AfterEach
+    void clearRequestContext() {
+        RequestContextHolder.resetRequestAttributes();
+    }
+
     /**
      * 验证业务服务提供授权网关后自动配置会创建唯一切面
      */
     @Test
     void shouldAutoConfigureAspectWhenGatewayExists() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        RbacAuthorizationGateway gateway = (header, action, externalCustomerAllowed) ->
+        RbacAuthorizationGateway gateway = (action, externalCustomerAllowed) ->
                 RbacAuthorizationDecision.allowed();
 
-        new ApplicationContextRunner()
+        new WebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
-                        RbacAuthorizationAutoConfiguration.class
+                        SecurityAutoConfiguration.class
                 ))
-                .withBean(jakarta.servlet.http.HttpServletRequest.class, () -> request)
                 .withBean(RbacAuthorizationGateway.class, () -> gateway)
                 .run(context -> assertThat(context)
                         .hasSingleBean(RbacAuthorizationAspect.class));
@@ -46,14 +53,15 @@ class RbacAuthorizationAspectTest {
     void shouldAuthorizeProtectedMethodBeforeProceeding() throws Throwable {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer token");
+        bind(request);
         RbacAuthorizationGateway gateway = mock(RbacAuthorizationGateway.class);
         ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
-        RequirePermission annotation = annotation("protectedEndpoint");
-        when(gateway.require("Bearer token", "vehicle:read", false))
+        RbacRequirePermission annotation = annotation("protectedEndpoint");
+        when(gateway.require("vehicle:read", false))
                 .thenReturn(new RbacAuthorizationDecision("PLATFORM_SUPER_ADMIN", "principal"));
         when(joinPoint.proceed()).thenReturn("ok");
 
-        Object result = new RbacAuthorizationAspect(request, gateway)
+        Object result = new RbacAuthorizationAspect(gateway)
                 .authorize(joinPoint, annotation);
 
         assertEquals("ok", result);
@@ -61,7 +69,7 @@ class RbacAuthorizationAspectTest {
                 new RbacAuthorizationDecision("PLATFORM_SUPER_ADMIN", "principal"),
                 request.getAttribute(RbacAuthorizationContext.DECISION_ATTRIBUTE)
         );
-        verify(gateway).require("Bearer token", "vehicle:read", false);
+        verify(gateway).require("vehicle:read", false);
         verify(joinPoint).proceed();
     }
 
@@ -71,11 +79,12 @@ class RbacAuthorizationAspectTest {
     @Test
     void shouldSkipOptionalPermissionWithoutAuthorization() throws Throwable {
         MockHttpServletRequest request = new MockHttpServletRequest();
+        bind(request);
         RbacAuthorizationGateway gateway = mock(RbacAuthorizationGateway.class);
         ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
         when(joinPoint.proceed()).thenReturn("public");
 
-        Object result = new RbacAuthorizationAspect(request, gateway)
+        Object result = new RbacAuthorizationAspect(gateway)
                 .authorize(joinPoint, annotation("optionalEndpoint"));
 
         assertEquals("public", result);
@@ -89,11 +98,12 @@ class RbacAuthorizationAspectTest {
     @Test
     void shouldSkipPermissionWhenManagementParameterIsAbsent() throws Throwable {
         MockHttpServletRequest request = new MockHttpServletRequest();
+        bind(request);
         RbacAuthorizationGateway gateway = mock(RbacAuthorizationGateway.class);
         ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
         when(joinPoint.proceed()).thenReturn("portal");
 
-        Object result = new RbacAuthorizationAspect(request, gateway)
+        Object result = new RbacAuthorizationAspect(gateway)
                 .authorize(joinPoint, annotation("parameterEndpoint"));
 
         assertEquals("portal", result);
@@ -104,18 +114,23 @@ class RbacAuthorizationAspectTest {
     /**
      * 读取测试夹具方法上的真实权限注解
      */
-    private RequirePermission annotation(String methodName) throws NoSuchMethodException {
-        return Fixture.class.getDeclaredMethod(methodName).getAnnotation(RequirePermission.class);
+    private RbacRequirePermission annotation(String methodName) throws NoSuchMethodException {
+        return Fixture.class.getDeclaredMethod(methodName).getAnnotation(RbacRequirePermission.class);
+    }
+
+    /** 将模拟请求绑定到当前测试线程，模拟真实 Spring MVC 调用环境 */
+    private void bind(MockHttpServletRequest request) {
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 
     private static final class Fixture {
-        @RequirePermission("vehicle:read")
+        @RbacRequirePermission("vehicle:read")
         private void protectedEndpoint() { }
 
-        @RequirePermission(value = "vehicle:read", optional = true)
+        @RbacRequirePermission(value = "vehicle:read", optional = true)
         private void optionalEndpoint() { }
 
-        @RequirePermission(value = "vehicle:read", requestParameter = "organizationId")
+        @RbacRequirePermission(value = "vehicle:read", requestParameter = "organizationId")
         private void parameterEndpoint() { }
     }
 }

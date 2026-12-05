@@ -17,9 +17,9 @@ npm run dev
 npm run dev:uat
 ```
 
-UAT 模式的认证请求通过开发代理连接 `http://172.26.99.163`，不会被 MSW 拦截；当前尚未部署到 UAT 网关的车辆、线索、拍卖、组织、权限和建模器仍使用契约 Mock。生产 UAT 构建使用 `npm run build:uat`，API 地址保持同源 `/api/v1`，避免跨域和在构建产物中固化服务器地址。
+UAT 的前端 API 使用同源 `/api/v1`。开发代理需要连接远程后端时，在 Git 忽略的 `.env.uat.local` 中为相关域设置 `VITE_LOCAL_*_URL`。生产构建使用 `npm run build:uat`，由同源网关代理请求。
 
-默认的 `npm run dev` 会按路径代理到本机微服务（认证 8101、组织 8102、权限 8103、车辆 8104、线索 8105、拍卖 8106），不依赖网关路由。用 `npm run dev:mock` 才会启动全领域 MSW Mock；其配置在 `.env.mock`，供离线页面开发和 E2E 使用。UAT 仍由 `.env.uat` 控制，待网关上线后从 `VITE_MOCK_DOMAINS` 移除相应领域即可。
+默认的 `npm run dev` 会按路径代理到本机微服务（认证 8201、组织 8202、权限 8203、车辆 8204、线索 8205、拍卖 8206、秒杀 8207、Agent 8210），不依赖网关路由。用 `npm run dev:mock` 才会启动全领域 MSW Mock；其配置在 `.env.mock`，供离线页面开发和 E2E 使用。UAT 仍由 `.env.uat` 控制，待网关上线后从 `VITE_MOCK_DOMAINS` 移除相应领域即可。
 
 平台入口的可见性由 `VITE_PLATFORM_SUPER_ADMIN_USER_IDS` 控制，仅用于菜单和路由体验；其值应与权限服务的 `CARGO_PERMISSION_PLATFORM_SUPER_ADMIN_USER_IDS` 保持一致。`VITE_TENANT_SUPER_ADMIN_USER_IDS` 同样只控制权限中心的体验层可见性；后端仍是权限与租户开通的最终判定者。
 

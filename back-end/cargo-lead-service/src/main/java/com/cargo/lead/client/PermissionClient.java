@@ -70,37 +70,46 @@ public class PermissionClient {
         }
     }
 
-    public List<AbacFieldMask> resolveFieldMasks(long userId, long tenantId, OrganizationAbacContext context, String requestId, String ip, String userAgent) {
+    /** 解析销售线索的可信行级范围与列级遮蔽指令。 */
+    public AbacDataScope resolveDataScope(
+            CurrentUser user,
+            OrganizationAbacContext context,
+            String requestId,
+            String clientIp,
+            String userAgent
+    ) {
         try {
-            ApiResponse<AbacResult> response = client.post().uri("/internal/abac/resolve").header("X-Internal-Token", properties.permissionInternalToken()).header("X-Request-Id", requestId == null ? UUID.randomUUID().toString() : requestId).header("X-Original-Client-IP", ip == null ? "" : ip).header("X-Original-User-Agent", userAgent == null ? "" : userAgent).body(new AbacRequest(userId, tenantId, context.organizationId(), context.ancestorOrganizationIds(), context.descendantOrganizationIds(), context.tenantOrganizationIds(), "sales_lead", BusinessTime.currentTime().toString())).retrieve().body(new ParameterizedTypeReference<>() { });
-            AbacResult result = response == null ? null : response.data();
-            return result == null || result.fieldMasks() == null ? List.of() : result.fieldMasks().stream().map(item -> new AbacFieldMask(item.fieldName(), item.maskStrategy())).toList();
-        } catch (Exception exception) { throw new BusinessException("PERMISSION_SERVICE_UNAVAILABLE", "权限校验暂时不可用，请稍后重试", HttpStatus.SERVICE_UNAVAILABLE); }
-    }
-
-    /** 解析销售线索的可信组织数据范围。 */
-    public AbacDataScope resolveDataScope(CurrentUser user, OrganizationAbacContext context, String requestId) {
-        try {
+            // 向 permission 模块发送请求，请求本次用户访问的 ABAC 策略。permission 模块返回可见组织，本人限制，字段遮蔽指令
             ApiResponse<AbacResult> response = client.post()
                     .uri("/internal/abac/resolve")
                     .header("X-Internal-Token", properties.permissionInternalToken())
                     .header("X-Request-Id", requestId == null ? UUID.randomUUID().toString() : requestId)
+                    .header("X-Original-Client-IP", clientIp == null ? "" : clientIp)
+                    .header("X-Original-User-Agent", userAgent == null ? "" : userAgent)
                     .body(new AbacRequest(
-                            user.userId(), user.tenantId(), context.organizationId(),
-                            safe(context.ancestorOrganizationIds()), safe(context.descendantOrganizationIds()),
-                            safe(context.tenantOrganizationIds()), "sales_lead", BusinessTime.currentTime().toString()
+                            user.userId(),
+                            user.tenantId(),
+                            context.organizationId(),
+                            safe(context.ancestorOrganizationIds()), // 所在组织的祖先
+                            safe(context.descendantOrganizationIds()), // 所在组织的后代
+                            safe(context.tenantOrganizationIds()), // 租户内的有效组织
+                            "sales_lead", // 本次访问的资源类型
+                            BusinessTime.currentTime().toString() // 业务时间
                     ))
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<>() { });
+                    .retrieve() // 发出 HTTP 请求
+                    .body(new ParameterizedTypeReference<>() { }); // 把 JSON 响应反序列化
+            // 提取 data
             AbacResult result = response == null ? null : response.data();
             if (result == null || !result.allowed()) {
                 throw denied();
             }
+            // 获取租户内有效组织
             HashSet<Long> trustedOrganizations = new HashSet<>(safe(context.tenantOrganizationIds()));
             List<Long> organizationIds = safe(result.organizationIds()).stream()
                     .filter(trustedOrganizations::contains)
                     .distinct()
                     .toList();
+
             if (organizationIds.isEmpty()) {
                 throw denied();
             }
@@ -109,8 +118,15 @@ public class PermissionClient {
                     .distinct()
                     .toList();
             return new AbacDataScope(
-                    result.rowScope(), organizationIds, userRestrictedOrganizationIds, result.userField(),
-                    result.userField() == null ? null : user.userId()
+                    result.rowScope(), // 行级范围类型标识
+                    organizationIds, // 允许查询的组织
+                    userRestrictedOrganizationIds, // 匹配本人的组织
+                    result.userField(), // 用于匹配本人的字段
+                    result.userField() == null ? null : user.userId(), // 当存在用户归属字段，使用已认证用户的ID做匹配值
+                    safe(result.fieldMasks())
+                            .stream()
+                            .map(item -> new AbacFieldMask(item.fieldName(), item.maskStrategy()))
+                            .toList()// 将字段遮蔽指令转换为服务DTO
             );
         } catch (BusinessException exception) {
             throw exception;
@@ -167,8 +183,22 @@ public class PermissionClient {
         return action.substring(0, separatorIndex);
     }
 
+    /** 权限中心 RBAC 检查响应 */
     private record Decision(boolean allowed, String reason) { }
-    private record AbacRequest(long userId, long tenantId, long organizationId, List<Long> ancestorOrganizationIds, List<Long> descendantOrganizationIds, List<Long> tenantOrganizationIds, String resourceType, String tenantTime) { }
+
+    /** 提交给权限中心的完整线索 ABAC 解析上下文 */
+    private record AbacRequest(
+            long userId,
+            long tenantId,
+            long organizationId,
+            List<Long> ancestorOrganizationIds,
+            List<Long> descendantOrganizationIds,
+            List<Long> tenantOrganizationIds,
+            String resourceType,
+            String tenantTime
+    ) { }
+
+    /** 权限中心返回的线索行级范围与列级遮蔽结果 */
     private record AbacResult(
             boolean allowed,
             String rowScope,
@@ -177,5 +207,6 @@ public class PermissionClient {
             List<Long> userRestrictedOrganizationIds,
             List<FieldMask> fieldMasks
     ) { }
+    /** 权限中心内部字段遮蔽传输项 */
     private record FieldMask(String fieldName, String maskStrategy) { }
 }

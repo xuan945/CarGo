@@ -26,6 +26,7 @@ import com.cargo.common.exception.BusinessException;
 import com.cargo.common.event.AuditCreatedEvent;
 import com.cargo.common.event.GraphResourceChangedEvent;
 import com.cargo.common.security.RbacAuthorizationContext;
+import com.cargo.common.security.AbacDataScopeCache;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -63,6 +64,8 @@ public class AuctionServiceImpl implements AuctionService {
     private final AuthAccountClient authAccountClient;
     private final BiddingEngine biddingEngine;
     private final ObjectMapper objectMapper;
+    private final AbacDataScopeCache scopeCache;
+    private final AuctionAbacDataScopeResolver scopeResolver;
 
     /** 创建拍卖业务服务。 */
     public AuctionServiceImpl(
@@ -72,7 +75,9 @@ public class AuctionServiceImpl implements AuctionService {
             OrganizationMembershipClient organizationMembershipClient,
             AuthAccountClient authAccountClient,
             BiddingEngine biddingEngine,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            AbacDataScopeCache scopeCache,
+            AuctionAbacDataScopeResolver scopeResolver
     ) {
         this.repository = repository;
         this.vehicleScopeClient = vehicleScopeClient;
@@ -81,6 +86,8 @@ public class AuctionServiceImpl implements AuctionService {
         this.authAccountClient = authAccountClient;
         this.biddingEngine = biddingEngine;
         this.objectMapper = objectMapper;
+        this.scopeCache = scopeCache;
+        this.scopeResolver = scopeResolver;
     }
 
     /** 根据已发布二手车车源创建草稿拍卖。 */
@@ -304,12 +311,18 @@ public class AuctionServiceImpl implements AuctionService {
     private List<com.cargo.auction.dto.AbacFieldMask> resolveFieldMasks(
             CurrentUser user, String requestId, String clientIp, String userAgent
     ) {
-        return permissionClient.resolveFieldMasks(
-                user,
-                organizationMembershipClient.getAbacContext(user.tenantId(), user.userId()),
-                requestId,
-                clientIp,
-                userAgent
+        String cacheKey = "auction:" + user.tenantId() + ":" + user.userId()
+                + ":auction:masks:" + safeText(clientIp) + ":" + safeText(userAgent);
+        return scopeCache.getOrResolve(
+                cacheKey,
+                () -> permissionClient.resolveFieldMasks(
+                        user,
+                        organizationMembershipClient.getAbacContext(
+                                user.tenantId(), user.userId()),
+                        requestId,
+                        clientIp,
+                        userAgent
+                )
         );
     }
 
@@ -560,24 +573,16 @@ public class AuctionServiceImpl implements AuctionService {
             CurrentUser user,
             Long targetOrganizationId
     ) {
-        OrganizationAbacContext context = organizationMembershipClient.getAbacContext(
-                user.tenantId(),
-                user.userId()
-        );
-        // 平台超级管理员拥有完整平台视角，不依赖租户权限包绑定
-        if (RbacAuthorizationContext.isPlatformSuperAdmin()) {
-            return new AbacDataScope("ALL", context.tenantOrganizationIds(), null, null);
-        }
-        AbacDataScope scope = permissionClient.resolveInheritedScope(
-                user,
-                "pre_owned_vehicle",
-                context,
-                null
-        );
+        AbacDataScope scope = scopeResolver.resolve(user);
         if (targetOrganizationId != null && !scope.organizationIds().contains(targetOrganizationId)) {
             throw denied();
         }
         return scope;
+    }
+
+    /** 将可空环境字段转换为稳定缓存键。 */
+    private String safeText(String value) {
+        return value == null ? "" : value;
     }
 
     /** 返回统一的 ABAC 数据范围拒绝错误。 */

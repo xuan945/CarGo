@@ -5,6 +5,8 @@ import com.cargo.auction.token.AccessTokenVerifier;
 import com.cargo.common.exception.BusinessException;
 import com.cargo.common.security.RbacAuthorizationGateway;
 import com.cargo.common.security.RbacAuthorizationDecision;
+import com.cargo.common.security.JwtAuthenticationContext;
+import com.cargo.common.security.JwtAuthenticationGateway;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -15,7 +17,7 @@ import org.springframework.stereotype.Component;
  * 独立消费者身份边界，不经过本后台 RBAC 切面。
  */
 @Component
-public class AuctionRbacAuthorizationGateway implements RbacAuthorizationGateway {
+public class AuctionRbacAuthorizationGateway implements RbacAuthorizationGateway, JwtAuthenticationGateway {
     private final AccessTokenVerifier tokenVerifier;
     private final PermissionClient permissionClient;
 
@@ -31,15 +33,24 @@ public class AuctionRbacAuthorizationGateway implements RbacAuthorizationGateway
     }
 
     /**
-     * 校验后台令牌及其对应的拍卖资源动作
+     * 在 Web Filter 中校验后台或消费者 JWT
+     */
+    @Override
+    public Object authenticate(String authorizationHeader) {
+        return tokenVerifier.verify(authorizationHeader);
+    }
+
+    /**
+     * 使用 Filter 建立的身份校验拍卖资源动作
      */
     @Override
     public RbacAuthorizationDecision require(
-            String authorizationHeader,
             String action,
             boolean externalCustomerAllowed
     ) {
-        AccessTokenVerifier.CurrentUser user = tokenVerifier.verify(authorizationHeader);
+        AccessTokenVerifier.CurrentUser user = JwtAuthenticationContext.requirePrincipal(
+                AccessTokenVerifier.CurrentUser.class
+        );
         if (user.externalCustomer()) {
             if (externalCustomerAllowed) {
                 return RbacAuthorizationDecision.allowed(user);

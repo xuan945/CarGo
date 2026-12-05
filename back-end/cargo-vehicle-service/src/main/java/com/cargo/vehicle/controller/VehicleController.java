@@ -2,7 +2,7 @@ package com.cargo.vehicle.controller;
 
 import com.cargo.common.api.ApiResponse;
 import com.cargo.common.security.RbacAuthorizationContext;
-import com.cargo.common.security.RequirePermission;
+import com.cargo.common.security.RbacRequirePermission;
 import com.cargo.vehicle.dto.CreateVehicleRequest;
 import com.cargo.vehicle.dto.PublicVehicleResponse;
 import com.cargo.vehicle.dto.UpdateVehicleRequest;
@@ -46,7 +46,7 @@ public class VehicleController {
      * 分页查询门户已发布新车或后台 ABAC 范围内的新车
      */
     @GetMapping
-    @RequirePermission(value = "vehicle:read", requestParameter = "organizationId")
+    @RbacRequirePermission(value = "vehicle:read", requestParameter = "organizationId")
     public ApiResponse<?> list(
             @RequestParam(required = false) String brand,
             @RequestParam(required = false) String status,
@@ -71,7 +71,7 @@ public class VehicleController {
      * 创建当前用户 ABAC 组织范围内的新车草稿
      */
     @PostMapping
-    @RequirePermission("vehicle:create")
+    @RbacRequirePermission("vehicle:create")
     public ApiResponse<Vehicle> create(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -86,7 +86,7 @@ public class VehicleController {
      * 更新当前用户 ABAC 范围内的新车草稿
      */
     @PatchMapping("/{id}")
-    @RequirePermission("vehicle:update")
+    @RbacRequirePermission("vehicle:update")
     public ApiResponse<Vehicle> update(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -102,7 +102,7 @@ public class VehicleController {
      * 匿名查询已发布详情，或按后台 RBAC 与 ABAC 查询管理详情
      */
     @GetMapping("/{id}")
-    @RequirePermission(value = "vehicle:read", optional = true)
+    @RbacRequirePermission(value = "vehicle:read", optional = true)
     public ApiResponse<?> get(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -123,7 +123,7 @@ public class VehicleController {
      * 发布新车草稿
      */
     @PostMapping("/{id}/publish")
-    @RequirePermission("vehicle:publish")
+    @RbacRequirePermission("vehicle:publish")
     public ApiResponse<Vehicle> publish(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -139,7 +139,7 @@ public class VehicleController {
      * 下架已发布新车并退回草稿状态
      */
     @PostMapping("/{id}/unpublish")
-    @RequirePermission("vehicle:unpublish")
+    @RbacRequirePermission("vehicle:unpublish")
     public ApiResponse<Vehicle> unpublish(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
@@ -155,7 +155,7 @@ public class VehicleController {
      * 删除未发布的新车草稿
      */
     @DeleteMapping("/{id}")
-    @RequirePermission("vehicle:delete")
+    @RbacRequirePermission("vehicle:delete")
     public ApiResponse<Void> deleteDraft(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "X-Request-Id", required = false) String requestId,
