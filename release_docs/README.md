@@ -9,48 +9,25 @@ CarGo 把经销后台与消费者门户连在一起。经销商在后台组织�
 
 ## 部署与数据恢复
 
-### 选择部署方式
+### 把服务器备份导入你的服务器
 
-| 方式 | 需要什么 | 启动后获得什么 |
-| --- | --- | --- |
-| 恢复当前环境 | 源码、镜像归档、经授权取得的数据归档 | 快照时点的账号、租户、权限、库存、线索及其他 CarGo 数据 |
-| 从完整源码初始化 | 含本次发布的 Agent、Java 构建文件与初始化 SQL 的源码，网络可下载 Maven、npm、PyPI 依赖和 Docker 镜像 | 独立的开发环境、平台管理员及平台总览，可按下文流程从零录入业务 |
+准备 Docker Engine 或 Docker Desktop、Compose v2、Bash、OpenSSL 3、curl 和 tar。Windows 使用 WSL2 的 Linux 容器，把仓库放在 WSL 文件系统下再执行。镜像包是 `linux/amd64`，ARM 主机需要 Docker 的 amd64 模拟支持。建议将至少 8 GB 内存和 15 GB 磁盘空间分配给 Docker。若 Elasticsearch 提示 `vm.max_map_count` 过小，按容器日志调整运行 Docker 的 Linux 内核参数。
 
-准备 Docker Engine 或 Docker Desktop、Compose v2、Node.js 22 LTS、Bash、OpenSSL、curl 和 tar。Windows 使用 WSL2 的 Linux 容器，把仓库放在 WSL 文件系统下再执行。镜像包是 `linux/amd64`，Intel/AMD 主机可直接运行，ARM 主机需要 Docker 的 amd64 模拟支持。建议将至少 8 GB 内存和 15 GB 磁盘空间分配给 Docker。若 Elasticsearch 提示 `vm.max_map_count` 过小，按容器日志调整运行 Docker 的 Linux 内核参数。
-
-源码保留 `back-end/`、`front-end/`、`agent-end/` 和 `release_docs/` 的相对位置。下面所有命令从仓库根目录开始，先执行 `cd release_docs`。在 GitHub 上直接链接本 README 即可保留图片路径。若将正文移到仓库根目录，需要给文档内的 `images/` 等相对链接加上 `release_docs/` 前缀。
-
-### 方式 A：导入服务器快照
-
-通过授权渠道取得 `private/` 下的 `cargo-images-linux-amd64.tar.gz`、`cargo-data-20261205.tar.gz` 和 `SHA256SUMS`，文件名保持一致。镜像和数据是分开的，可在同版本环境复用已加载的镜像。快照含账号哈希、业务记录、队列及恢复所需的基础设施凭据，仅供授权的恢复环境使用。`private/` 已被 Git 忽略，GitHub README、截图与部署脚本可以单独提交。
+从 GitHub 获取项目仓库，其中 [加密服务器备份](backup/cargo-server-20261205.tar.gz.cms) 包含业务数据和配套的前端构建产物。向数据所有者通过授权渠道获取解密私钥 `cargo-backup-key.pem` 和配套的 Docker 镜像包 `cargo-images-linux-amd64.tar.gz`，放到目标服务器的 `release_docs/private/`。镜像包约 1.8 GiB，独立交付。数据库、队列、凭据等明文解包后存放于 Git 已忽略的目录。部署使用备份自带的前端产物，无需在服务器安装 Node.js。
 
 ```bash
 cd release_docs
-(cd private && shasum -a 256 -c SHA256SUMS) # Linux 也可以用 sha256sum -c SHA256SUMS
+chmod 600 private/cargo-backup-key.pem
+(cd private && if command -v sha256sum >/dev/null; then sha256sum -c ../backup/IMAGES.SHA256; else shasum -a 256 -c ../backup/IMAGES.SHA256; fi)
 gzip -dc private/cargo-images-linux-amd64.tar.gz | docker load
-mkdir -p private/snapshot
-tar -xzf private/cargo-data-20261205.tar.gz -C private/snapshot
-bash scripts/init-env.sh snapshot
-bash scripts/build.sh
-bash scripts/restore.sh snapshot
+bash scripts/unpack-backup.sh private/cargo-backup-key.pem
+bash scripts/init-env.sh
+bash scripts/restore.sh
 ```
 
 访问 [CarGo 门户](http://127.0.0.1:8080/) 和 [经销后台](http://127.0.0.1:8080/login)。用快照中已有的管理员账号登录，登录口令由数据所有者提供。顶部租户下拉框可在平台总览和账号已加入的普通租户之间切换。导入的是历史快照，活动的开始和结束时间不会自动改期。要演示进行中的活动，可以通过后台新建一场再发布。
 
 归档采集于 2026-12-05，恢复脚本对空目录执行首次初始化，不会覆盖已存在的运行目录。脚本先还原文件，再启动存储容器与导入 MySQL，最后启动业务服务和 Nginx。每次恢复请使用独立环境。各存储分别采样，快照不构成跨服务事务。首次恢复后重新登录，新的 JWT 签名密钥会使旧环境的登录令牌失效。
-
-### 方式 B：从源码部署演示环境
-
-此路径需要和镜像包对应的应用源码版本。开始前检查 `agent-end/Dockerfile.server`、`back-end/Dockerfile.service`、`back-end/deploy/sql/platform-permission-baseline.sql` 与 `back-end/deploy/sql/bootstrap-platform-admin.sql` 是否齐全。若只取得文档更新，请用方式 A 和与本版本配套的前端源码。方式 B 还需要 `htpasswd`，Debian/Ubuntu 可安装 `apache2-utils`。
-
-```bash
-cd release_docs
-bash scripts/init-env.sh fresh
-bash scripts/build.sh --images
-bash scripts/restore.sh fresh
-```
-
-`restore.sh fresh` 会要求为演示账号 `admin` 设置新密码。用该账号访问 [经销后台](http://127.0.0.1:8080/login)。这个环境初始只有开发所需的表结构、平台管理员和平台总览。首次发布前，用 [流程一](#流程一平台超级管理员开通租户并建立权限模型) 开通普通租户和建立权限目录，然后依次完成流程二、三。门户首页可直接打开，首次发布车源以后，新车展厅和二手车源才会列出相应内容。保留网关默认的回环地址，本机演示账号由你自行管理。
 
 ### 数据归档和 Langfuse 的范围
 
@@ -185,7 +162,7 @@ curl --fail-with-body http://127.0.0.1:8080/api/v1/agent/admin/rag/documents \
 3. 到**创建租户**，填写唯一的租户编码及名称，用「搜索用户」选中刚建的账号，点击「开通租户」。预期结果是租户进入 `ACTIVE`，首个管理员在根组织有租户超管角色。
 4. 切换到新建的普通租户，在「组织与成员」创建门店等节点。通过「成员管理」加入先前创建的业务用户，再到组织结构挂载对应节点。
 
-从空库演示时可以先建一间新车门店和一个销售账号。将 `organization` 关联 `READ`、`CREATE`、`UPDATE`，将 `vehicle` 关联 `READ`、`CREATE`、`UPDATE`、`PUBLISH`、`UNPUBLISH`。第一轮演示可先关闭 `vehicle` 的 ABAC，再在流程二配置实体及权限包、开启 ABAC，验证组织范围的差异。其他资源可以按相同方式逐步添加。
+演示时可以先建一间新车门店和一个销售账号。确认 `organization` 已关联 `READ`、`CREATE`、`UPDATE`，`vehicle` 已关联 `READ`、`CREATE`、`UPDATE`、`PUBLISH`、`UNPUBLISH`。验证数据范围时，沿用备份中已有的 ABAC 配置，或为演示账号单独建立权限包。其他资源可以按相同方式逐步添加。
 
 ![平台总览中创建租户并选择首个租户管理员](images/platform-tenants.png)
 

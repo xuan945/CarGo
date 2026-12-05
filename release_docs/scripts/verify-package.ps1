@@ -42,21 +42,12 @@ try {
         Start-Sleep -Seconds 2
     }
     if (-not $ready) { throw 'Disposable MySQL did not become ready' }
-    foreach ($file in @('cargo.sql','fresh.sql')) {
-        $hostFile = Join-Path $Directory $file
-        if (-not (Test-Path -LiteralPath $hostFile)) { continue }
-        docker cp $hostFile "${name}:/tmp/$file"
-        if ($LASTEXITCODE -ne 0) { throw 'Could not copy SQL file' }
-        if ($file -eq 'fresh.sql') {
-            # Reset only the disposable verifier database before validating the clean install.
-            docker exec $name sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot -e "DROP DATABASE cargo; CREATE DATABASE cargo CHARACTER SET utf8mb4;"'
-            if ($LASTEXITCODE -ne 0) { throw 'Could not initialize disposable schema' }
-        }
-        $command = 'export MYSQL_PWD=$MYSQL_ROOT_PASSWORD; mysql -uroot cargo < /tmp/' + $file
-        docker exec $name sh -c $command
-        if ($LASTEXITCODE -ne 0) { throw "SQL verification failed: $file" }
-        Write-Output "MYSQL_IMPORT_OK=$file"
-    }
+    $hostFile = Join-Path $Directory 'cargo.sql'
+    docker cp $hostFile "${name}:/tmp/cargo.sql"
+    if ($LASTEXITCODE -ne 0) { throw 'Could not copy SQL file' }
+    docker exec $name sh -c 'export MYSQL_PWD=$MYSQL_ROOT_PASSWORD; mysql -uroot cargo < /tmp/cargo.sql'
+    if ($LASTEXITCODE -ne 0) { throw 'Snapshot SQL verification failed' }
+    Write-Output 'MYSQL_IMPORT_OK=cargo.sql'
 } finally {
     docker rm -f $name | Out-Null
 }
