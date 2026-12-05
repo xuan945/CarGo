@@ -1,0 +1,14 @@
+# Optional local IDE development override. These ports are never exposed off host.
+services:
+  mysql:
+    ports: ['127.0.0.1:13306:3306']
+  redis:
+    ports: ['127.0.0.1:16379:6379']
+  rabbitmq:
+    ports: ['127.0.0.1:15673:5672']
+  qdrant:
+    ports: ['127.0.0.1:6333:6333']
+  elasticsearch:
+    ports: ['127.0.0.1:9200:9200']
+  neo4j:
+    ports: ['127.0.0.1:17687:7687']

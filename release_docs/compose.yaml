@@ -1,0 +1,202 @@
+# Isolated, single-host deployment. Only the web gateway is published by default.
+x-java: &java
+  platform: linux/amd64
+  restart: unless-stopped
+  depends_on: [mysql, redis, rabbitmq]
+
+x-java-env: &java-env
+  TZ: Asia/Shanghai
+  CARGO_DB_USERNAME: cargo
+  CARGO_DB_PASSWORD: ${MYSQL_PASSWORD:?Run scripts/init-env.sh}
+  CARGO_REDIS_HOST: redis
+  CARGO_REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/init-env.sh}
+  CARGO_RABBITMQ_HOST: rabbitmq
+  CARGO_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-cargo}
+  CARGO_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Run scripts/init-env.sh}
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-cargo}
+  RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Run scripts/init-env.sh}
+  CARGO_AUTH_JWT_SECRET: ${CARGO_AUTH_JWT_SECRET:?Run scripts/init-env.sh}
+  CARGO_AUTH_INTERNAL_TOKEN: ${CARGO_INTERNAL_TOKEN:?Run scripts/init-env.sh}
+  CARGO_PERMISSION_INTERNAL_TOKEN: ${CARGO_INTERNAL_TOKEN:?Run scripts/init-env.sh}
+  CARGO_ORGANIZATION_INTERNAL_TOKEN: ${CARGO_INTERNAL_TOKEN:?Run scripts/init-env.sh}
+  CARGO_VEHICLE_INTERNAL_TOKEN: ${CARGO_INTERNAL_TOKEN:?Run scripts/init-env.sh}
+  CARGO_AUCTION_INTERNAL_TOKEN: ${CARGO_INTERNAL_TOKEN:?Run scripts/init-env.sh}
+  CARGO_FLASH_SALE_INTERNAL_TOKEN: ${CARGO_INTERNAL_TOKEN:?Run scripts/init-env.sh}
+  CARGO_AUTH_INTERNAL_BASE_URL: http://auth:8201
+  CARGO_ORGANIZATION_INTERNAL_BASE_URL: http://organization:8202
+  CARGO_PERMISSION_BASE_URL: http://permission:8203
+  CARGO_VEHICLE_INTERNAL_BASE_URL: http://vehicle:8204
+  CARGO_PERMISSION_PLATFORM_SUPER_ADMIN_USER_IDS: ${CARGO_PLATFORM_SUPER_ADMIN_USER_IDS:-1}
+  CARGO_DB_URL: &jdbc 'jdbc:mysql://mysql:3306/cargo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai'
+  CARGO_PERMISSION_DB_URL: *jdbc
+  CARGO_VEHICLE_DB_URL: *jdbc
+  CARGO_LEAD_DB_URL: *jdbc
+  CARGO_AUCTION_DB_URL: *jdbc
+  CARGO_FLASH_SALE_DB_URL: *jdbc
+  CARGO_DB_INIT_MODE: never
+  CARGO_PERMISSION_DB_INIT_MODE: never
+  CARGO_VEHICLE_DB_INIT_MODE: never
+  CARGO_LEAD_DB_INIT_MODE: never
+  CARGO_AUCTION_DB_INIT_MODE: never
+  CARGO_FLASH_SALE_DB_INIT_MODE: never
+
+services:
+  mysql:
+    image: mysql:8.4
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: cargo
+      MYSQL_USER: cargo
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run scripts/init-env.sh}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run scripts/init-env.sh}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./.runtime/mysql:/var/lib/mysql
+    healthcheck:
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, --silent]
+      interval: 5s
+      timeout: 4s
+      retries: 35
+  redis:
+    image: redis:7.4-alpine
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/init-env.sh}
+    command: [sh, -c, 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly no --save 60 1']
+    volumes:
+      - ./.runtime/redis:/data
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 25
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    platform: linux/amd64
+    restart: unless-stopped
+    hostname: ${CARGO_RABBITMQ_HOSTNAME:-cargo-rabbit}
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-cargo}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Run scripts/init-env.sh}
+    volumes:
+      - ./.runtime/rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      interval: 5s
+      timeout: 5s
+      retries: 35
+  neo4j:
+    image: neo4j:5-community
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Run scripts/init-env.sh}
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    volumes:
+      - ./.runtime/neo4j/data:/data
+  minio:
+    image: minio/minio:latest
+    platform: linux/amd64
+    restart: unless-stopped
+    command: [server, /data, '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-cargo-storage}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Run scripts/init-env.sh}
+    volumes:
+      - ./.runtime/minio:/data
+  qdrant:
+    image: qdrant/qdrant:latest
+    platform: linux/amd64
+    restart: unless-stopped
+    volumes:
+      - ./.runtime/qdrant:/qdrant/storage
+  elasticsearch:
+    image: elasticsearch:7.17.10
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'false'
+      ES_JAVA_OPTS: '-Xms512m -Xmx512m'
+    volumes:
+      - ./.runtime/elasticsearch:/usr/share/elasticsearch/data
+
+  auth:
+    <<: *java
+    image: cargo/auth-service:uat
+    environment: { <<: *java-env, SERVER_PORT: '8201' }
+  organization:
+    <<: *java
+    image: cargo/organization-service:uat
+    environment: { <<: *java-env, SERVER_PORT: '8202' }
+  permission:
+    <<: *java
+    image: cargo/permission-service:uat
+    environment:
+      <<: *java-env
+      SERVER_PORT: '8203'
+      CARGO_NEO4J_URI: bolt://neo4j:7687
+      CARGO_NEO4J_USERNAME: neo4j
+      CARGO_NEO4J_PASSWORD: ${NEO4J_PASSWORD:?Run scripts/init-env.sh}
+  vehicle:
+    <<: *java
+    image: cargo/vehicle-service:uat
+    environment: { <<: *java-env, SERVER_PORT: '8204' }
+  lead:
+    <<: *java
+    image: cargo/lead-service:uat
+    environment: { <<: *java-env, SERVER_PORT: '8205' }
+  auction:
+    <<: *java
+    image: cargo/auction-service:uat
+    environment: { <<: *java-env, SERVER_PORT: '8206' }
+  flash-sale:
+    <<: *java
+    image: cargo/flash-sale-service:uat
+    environment: { <<: *java-env, SERVER_PORT: '8207' }
+  agent:
+    image: cargo/agent-service:uat
+    platform: linux/amd64
+    restart: unless-stopped
+    command: [uvicorn, 'app.main:app', --host, 0.0.0.0, --port, '8210']
+    depends_on: [qdrant, elasticsearch]
+    environment:
+      CARGO_AGENT_PORT: '8210'
+      CARGO_AGENT_ENV: release
+      CARGO_AGENT_DATABASE_PATH: /app/data/cargo-agent.db
+      CARGO_AUTH_JWT_SECRET: ${CARGO_AUTH_JWT_SECRET:?Run scripts/init-env.sh}
+      CARGO_PLATFORM_SUPER_ADMIN_USER_IDS: ${CARGO_PLATFORM_SUPER_ADMIN_USER_IDS:-1}
+      CARGO_INTERNAL_TOKEN: ${CARGO_INTERNAL_TOKEN:?Run scripts/init-env.sh}
+      CARGO_VEHICLE_SERVICE_URL: http://vehicle:8204
+      CARGO_LEAD_SERVICE_URL: http://lead:8205
+      CARGO_AUCTION_SERVICE_URL: http://auction:8206
+      CARGO_FLASH_SALE_SERVICE_URL: http://flash-sale:8207
+      QDRANT_URL: http://qdrant:6333
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      DASHSCOPE_BASE_URL: ${DASHSCOPE_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      CARGO_AGENT_CHAT_MODEL: ${CARGO_AGENT_CHAT_MODEL:-qwen-plus}
+      CARGO_AGENT_EMBEDDING_MODEL: ${CARGO_AGENT_EMBEDDING_MODEL:-qwen3.7-text-embedding-flash}
+      CARGO_AGENT_EMBEDDING_DIMENSIONS: ${CARGO_AGENT_EMBEDDING_DIMENSIONS:-1024}
+      CARGO_AGENT_RERANK_URL: ${CARGO_AGENT_RERANK_URL:-}
+      CARGO_WEB_SEARCH_ENABLED: 'false'
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+    volumes:
+      - ./.runtime/agent:/app/data
+  gateway:
+    image: nginx:1.27-alpine
+    platform: linux/amd64
+    restart: unless-stopped
+    depends_on: [auth, organization, permission, vehicle, lead, auction, flash-sale, agent]
+    ports:
+      - '${CARGO_HTTP_BIND:-127.0.0.1}:${CARGO_HTTP_PORT:-8080}:80'
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend-dist:/usr/share/nginx/html:ro

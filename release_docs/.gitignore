@@ -1,0 +1,5 @@
+/private/
+/.env
+/.runtime/
+/frontend-dist/
+/.vite-playwright/
